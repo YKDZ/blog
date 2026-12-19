@@ -7,6 +7,7 @@ import { defineConfig } from "vite";
 
 import { blogImagesPlugin } from "./src/vite-plugins/blogImages.ts";
 import { siteMetadataPlugin } from "./src/vite-plugins/siteMetadata.ts";
+import { textCharsetPlugin } from "./src/vite-plugins/textCharset.ts";
 
 export default defineConfig({
   resolve: {
@@ -15,6 +16,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    textCharsetPlugin(),
     blogImagesPlugin(),
     siteMetadataPlugin(),
     vike(),
