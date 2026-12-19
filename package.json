@@ -8,24 +8,22 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
+    "build": "vike build",
     "check": "pnpm run fmt-check && pnpm run lint && pnpm run typecheck && pnpm run test",
     "dev": "vike dev",
-    "build": "vike build",
     "fmt": "oxfmt --write",
     "fmt-check": "oxfmt --list-different",
     "lint": "oxlint --quiet --format=unix --config oxlint.config.ts",
     "lint:fix": "oxlint --format=unix --config oxlint.config.ts --fix",
     "test": "vitest run --reporter=agent --silent=passed-only",
-    "write": "tsx src/scripts/new.ts",
-    "typecheck": "tsc -b --noEmit --pretty false && vue-tsc --build --noEmit --pretty false"
+    "typecheck": "vue-tsc --build --noEmit --pretty false",
+    "write": "tsx src/scripts/new.ts"
   },
   "dependencies": {
     "@vueuse/core": "catalog:",
     "rehype-sanitize": "catalog:",
     "rehype-stringify": "catalog:",
-    "remark": "catalog:",
     "remark-cjk-friendly": "catalog:",
-    "remark-frontmatter": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "remark-rehype": "catalog:",
@@ -35,15 +33,14 @@
     "unist-util-visit": "catalog:",
     "vike": "catalog:",
     "vike-vue": "catalog:",
-    "vue": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue": "catalog:"
   },
   "devDependencies": {
     "@iconify/json": "catalog:",
     "@iconify/tailwind4": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@tailwindcss/vite": "catalog:",
-    "@tsconfig/node24": "catalog:",
+    "@tsconfig/node26": "catalog:",
     "@types/hast": "catalog:",
     "@types/mdast": "catalog:",
     "@types/node": "catalog:",
@@ -53,16 +50,24 @@
     "fast-xml-validator": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "rehype-parse": "catalog:",
     "sharp": "catalog:",
+    "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.1",
+      "onFail": "download"
+    }
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
-  "packageManager": "pnpm@11.13.1"
+  "packageManager": "pnpm@12.30.1"
 }

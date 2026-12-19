@@ -122,5 +122,5 @@ export const blogPostingStructuredData = (blog: BlogMetadata) => {
 };
 
 export const jsonLd = (value: JsonLdObject) => {
-  return JSON.stringify(value);
+  return JSON.stringify(value).replaceAll("<", "\\u003c");
 };

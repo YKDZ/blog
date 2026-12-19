@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 
 import { descriptionFromMarkdown as markdownDescription } from "../../../lib/markdownMetadata";
 import { firstMarkdownHeading } from "../../../lib/markdownMetadata";
+import { orientedDimensions } from "./imageAssets";
 import {
   blogUrl,
   contentHtml,
@@ -166,6 +167,21 @@ test("本地 SVG 图片渲染明确尺寸", async () => {
   );
 });
 
+test("EXIF 90/270 度旋转的图片自动对调宽高", () => {
+  expect(
+    orientedDimensions({ width: 4000, height: 3000, orientation: 6 }),
+  ).toEqual({ width: 3000, height: 4000 });
+  expect(
+    orientedDimensions({ width: 4000, height: 3000, orientation: 8 }),
+  ).toEqual({ width: 3000, height: 4000 });
+  expect(
+    orientedDimensions({ width: 4000, height: 3000, orientation: 1 }),
+  ).toEqual({ width: 4000, height: 3000 });
+  expect(
+    orientedDimensions({ width: 4000, height: 3000, orientation: 3 }),
+  ).toEqual({ width: 4000, height: 3000 });
+});
+
 test("列表续行图片渲染在列表项内", async () => {
   const blog = {
     filePath: testBlogPath,
@@ -198,6 +214,25 @@ test("正文渲染不重复输出第一条标题", async () => {
   expect(html).toContain(
     '<h2 id="正文标题">正文标题<a aria-label="复制此章节链接" aria-hidden="true" class="heading-anchor" data-heading-anchor="" href="#正文标题" tabindex="-1"></a></h2>',
   );
+});
+
+test("重复标题自动去重生成唯一 id", async () => {
+  const blog = {
+    filePath: testBlogPath,
+    publicPath: "/blogs/1781573541062-test/index.md",
+    time: 1781573541062,
+    slug: "test",
+    title: "页面标题",
+    content:
+      "# 页面标题\n\n## 背景\n\n### 背景-1\n\n## 背景\n\n## 背景\n\n正文",
+  } satisfies BlogFile;
+
+  const html = String(await contentHtml(blog));
+
+  expect(html).toContain('<h2 id="背景">背景');
+  expect(html).toContain('<h3 id="背景-1">背景-1');
+  expect(html).toContain('<h2 id="背景-2">背景');
+  expect(html).toContain('<h2 id="背景-3">背景');
 });
 
 test("脚注隐藏标题不追加复制锚点", async () => {

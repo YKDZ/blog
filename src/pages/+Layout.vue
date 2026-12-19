@@ -35,9 +35,25 @@ const applyTheme = (nextMode: ThemeMode) => {
   document.documentElement.style.colorScheme = theme;
 };
 
+const readStoredMode = (): string | null => {
+  try {
+    return localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredMode = (nextMode: ThemeMode) => {
+  try {
+    localStorage.setItem(storageKey, nextMode);
+  } catch {
+    // 禁用存储环境下回退为仅在当前会话生效
+  }
+};
+
 const setMode = (nextMode: ThemeMode) => {
   mode.value = nextMode;
-  localStorage.setItem(storageKey, nextMode);
+  writeStoredMode(nextMode);
   applyTheme(nextMode);
 };
 
@@ -58,7 +74,7 @@ const openBabel = (event: MouseEvent) => {
 onMounted(() => {
   mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
-  const storedMode = localStorage.getItem(storageKey);
+  const storedMode = readStoredMode();
   if (
     storedMode === "light" ||
     storedMode === "dark" ||

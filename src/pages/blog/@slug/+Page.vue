@@ -4,6 +4,7 @@ import { computed } from "vue";
 
 import BlogArticleFooter from "@/components/BlogArticleFooter.vue";
 import BlogArticleHeader from "@/components/BlogArticleHeader.vue";
+import { formatBlogDate } from "@/lib/post";
 
 import BlogRenderer from "./BlogRenderer.vue";
 import { headingIdFromText } from "./plugins/headingId";
@@ -12,18 +13,10 @@ import type { BlogPageData } from "./types";
 const data = useData<BlogPageData>();
 const titleId = computed(() => headingIdFromText(data.blog.title));
 
-const formatDate = (value: string | number) => {
-  const [year, month, day] = new Date(value)
-    .toISOString()
-    .slice(0, 10)
-    .split("-");
-  return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`;
-};
-
 const modifiedAtLabel = computed(() => {
   if (!data.blog.latestModifiedAt) return undefined;
 
-  return `修改于 ${formatDate(data.blog.latestModifiedAt)}`;
+  return `修改于 ${formatBlogDate(data.blog.latestModifiedAt)}`;
 });
 </script>
 
@@ -32,7 +25,7 @@ const modifiedAtLabel = computed(() => {
     <BlogArticleHeader
       :title="data.blog.title"
       :title-id="titleId"
-      :time-label="formatDate(data.blog.time)"
+      :time-label="formatBlogDate(data.blog.time)"
     />
     <BlogRenderer
       :current-slug="data.blog.slug"
@@ -40,7 +33,6 @@ const modifiedAtLabel = computed(() => {
       :html="data.html"
     />
     <BlogArticleFooter
-      v-if="data.blog.latestModifiedAt"
       :aria-title="data.blog.title"
       :markdown-href="data.blog.markdownPath"
       :modified-at="modifiedAtLabel"

@@ -13,6 +13,16 @@ export type BookMetadata = {
   description: string;
 };
 
+/** 统一格式化文章日期，例如 “2026 年 8 月 5 日”。 */
+export const formatBlogDate = (value: string | number): string => {
+  const [year, month, day] = new Date(value)
+    .toISOString()
+    .slice(0, 10)
+    .split("-");
+
+  return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`;
+};
+
 /** 巴别图书的标题与描述：与博客共用同一份 Markdown 元数据提取逻辑。 */
 export const bookMetadata = (text: string): BookMetadata => {
   return metadataWithFallback(text);

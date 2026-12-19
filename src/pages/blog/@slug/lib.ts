@@ -1,16 +1,17 @@
 import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
-import path, { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { cwd } from "node:process";
 import { promisify } from "node:util";
 
-import { renderMarkdown } from "../../../lib/markdown";
+import { renderMarkdown } from "../../../lib/markdown.ts";
 import {
   descriptionWithFallback,
   metadataWithFallback,
-} from "../../../lib/markdownMetadata";
-import remarkUrlTransform from "./plugins/urlTransform";
-import type { Blog, BlogListItem, BlogMetadata } from "./types";
+} from "../../../lib/markdownMetadata.ts";
+import remarkUrlTransform from "./plugins/urlTransform.ts";
+import { BLOGS_DIR, PUBLIC_DIR, publicUrlFromPath } from "./publicPaths.ts";
+import type { Blog, BlogListItem, BlogMetadata } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -27,8 +28,8 @@ export type BlogFile = Omit<Blog, "description" | "markdownPath"> & {
   publicPath: string;
 };
 
-export const PUBLIC_DIR = resolve(cwd(), "public");
-export const BLOGS_DIR = resolve(cwd(), "public", "blogs");
+export { BLOGS_DIR, PUBLIC_DIR, publicUrlFromPath };
+export { normalizeMarkdownResourceUrls } from "./markdownResources.ts";
 
 export const isValidSlug = (slug: string) => {
   const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -41,30 +42,6 @@ export const slugFromDirName = (dirname: string): string => {
 
 export const blogUrl = (slug: string, hash = ""): string => {
   return `/blog/${slug}/${hash}`;
-};
-
-const encodeUrlPath = (urlPath: string): string => {
-  return urlPath
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-};
-
-export { normalizeMarkdownResourceUrls } from "./markdownResources";
-
-export const publicUrlFromPath = (filePath: string): string => {
-  const relativePath = path.relative(PUBLIC_DIR, filePath);
-
-  if (
-    relativePath === "" ||
-    relativePath.startsWith(`..${sep}`) ||
-    relativePath === ".." ||
-    path.isAbsolute(relativePath)
-  ) {
-    throw new Error(`Referenced file is outside public: ${filePath}`);
-  }
-
-  return `/${encodeUrlPath(relativePath.split(sep).join("/"))}`;
 };
 
 export const dirnameFromSlug = async (
@@ -84,11 +61,12 @@ const blogFromFile = (options: {
   latestModifiedAt?: string;
 }): BlogFile => {
   const metadata = metadataWithFallback(options.content);
+  const [timestamp = ""] = options.dirname.split("-", 1);
 
   return {
     filePath: options.filePath,
     publicPath: publicUrlFromPath(options.filePath),
-    time: Number(options.dirname.split("-", 1)),
+    time: Number(timestamp),
     slug: options.slug,
     title: metadata.title,
     description: metadata.description,
@@ -112,23 +90,31 @@ export const latestModifiedAt = async (
   }
 };
 
-export const getBlog = async (slug: string) => {
-  const dirname = await dirnameFromSlug(slug);
-
-  if (!dirname) throw new Error(`No blog with provided slug ${slug}`);
-
+const readBlogFromDir = async (
+  dirname: string,
+  slug = slugFromDirName(dirname),
+): Promise<BlogFile> => {
   const filePath = resolve(BLOGS_DIR, dirname, "index.md");
-  const content = await readFile(filePath, {
-    encoding: "utf-8",
-  });
+  const [content, modifiedAt] = await Promise.all([
+    readFile(filePath, { encoding: "utf-8" }),
+    latestModifiedAt(filePath),
+  ]);
 
   return blogFromFile({
     filePath,
     dirname,
     slug,
     content,
-    latestModifiedAt: await latestModifiedAt(filePath),
+    latestModifiedAt: modifiedAt,
   });
+};
+
+export const getBlog = async (slug: string) => {
+  const dirname = await dirnameFromSlug(slug);
+
+  if (!dirname) throw new Error(`No blog with provided slug ${slug}`);
+
+  return readBlogFromDir(dirname, slug);
 };
 
 export const publicBlog = (blog: BlogFile): Blog => {
@@ -165,10 +151,14 @@ export const publicBlogListItem = (blog: BlogFile): BlogListItem => {
 };
 
 export const blogs = async (): Promise<BlogFile[]> => {
+  const entries = await readdir(BLOGS_DIR, {
+    recursive: false,
+    withFileTypes: true,
+  });
   const allBlogs = await Promise.all(
-    (await readdir(BLOGS_DIR, { recursive: false, withFileTypes: true }))
+    entries
       .filter((entry) => entry.isDirectory())
-      .map((entry) => getBlog(slugFromDirName(entry.name))),
+      .map((entry) => readBlogFromDir(entry.name)),
   );
 
   return allBlogs.sort((a, b) => b.time - a.time);

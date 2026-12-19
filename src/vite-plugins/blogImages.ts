@@ -3,9 +3,10 @@ import type { Plugin } from "vite";
 let optimizeBlogImagesPromise: Promise<void> | undefined;
 
 const optimizeBlogImagesOnce = () => {
-  optimizeBlogImagesPromise ??= import("../pages/blog/@slug/imageAssets").then(
-    ({ optimizeBlogImages }) => optimizeBlogImages(),
-  );
+  optimizeBlogImagesPromise ??=
+    import("../pages/blog/@slug/imageAssets.ts").then(
+      ({ optimizeBlogImages }) => optimizeBlogImages(),
+    );
 
   return optimizeBlogImagesPromise;
 };

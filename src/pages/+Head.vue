@@ -20,13 +20,17 @@ import type { BlogListItem } from "./blog/@slug/types";
 type ThemeMode = "light" | "dark" | "auto";
 
 const pageContext = usePageContext();
+const isErrorPage = computed(() => Boolean(pageContext.is404));
 const canonicalUrl = computed(() => {
   const pathname =
     typeof pageContext.urlPathname === "string" ? pageContext.urlPathname : "/";
+  const normalizedPathname = pathname.endsWith("/") ? pathname : `${pathname}/`;
 
-  return siteUrl(pathname);
+  return siteUrl(normalizedPathname);
 });
-const isHomePage = computed(() => pageContext.urlPathname === "/");
+const isHomePage = computed(
+  () => !isErrorPage.value && pageContext.urlPathname === "/",
+);
 const socialImageUrl = computed(() => {
   return siteUrl(SITE_SOCIAL_IMAGE);
 });
@@ -69,7 +73,7 @@ const themeScript = `(${initializeTheme.toString()})();`;
 
 <template>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="canonical" :href="canonicalUrl" />
+  <link v-if="!isErrorPage" rel="canonical" :href="canonicalUrl" />
   <link
     rel="alternate"
     type="text/markdown"
@@ -83,7 +87,10 @@ const themeScript = `(${initializeTheme.toString()})();`;
     :title="SITE_NAME"
     href="/atom.xml"
   />
-  <meta name="robots" content="index, follow" />
+  <meta
+    name="robots"
+    :content="isErrorPage ? 'noindex, follow' : 'index, follow'"
+  />
   <template v-if="isHomePage">
     <meta property="og:type" content="website" />
     <meta property="og:url" :content="canonicalUrl" />

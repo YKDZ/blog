@@ -17,8 +17,13 @@ import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import type { Plugin } from "vite";
 
-import { blogUrl, blogs, contentHtml, getBlog } from "../pages/blog/@slug/lib";
-import type { BlogFile } from "../pages/blog/@slug/lib";
+import {
+  blogUrl,
+  blogs,
+  contentHtml,
+  getBlog,
+} from "../pages/blog/@slug/lib.ts";
+import type { BlogFile } from "../pages/blog/@slug/lib.ts";
 import {
   ATOM_RECENT_LIMIT,
   SITE_AUTHOR,
@@ -26,10 +31,9 @@ import {
   SITE_LANGUAGE,
   SITE_NAME,
   SITE_ORIGIN,
-} from "../site";
+} from "../site.ts";
 
 const outputDir = resolve(cwd(), "dist", "client");
-const atomArchiveOutputDir = resolve(outputDir, "atom", "archive");
 const blogPreviewOutputDir = resolve(outputDir, "blog-previews");
 const feedHistoryNamespace = "http://purl.org/syndication/history/1.0";
 const previewWindowSize = 8;
@@ -378,10 +382,25 @@ const hasExactlyOne = (value: unknown) => {
 };
 
 export const validateAtomXml = (xml: string) => {
-  const xmlValidation = SyntaxValidator.validate(xml);
-  if (xmlValidation !== true) {
+  try {
+    SyntaxValidator.validate(xml);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "line" in error &&
+      "col" in error &&
+      typeof error.line === "number" &&
+      typeof error.col === "number"
+    ) {
+      throw new Error(
+        `Invalid Atom XML: ${error.message} at ${error.line}:${error.col}`,
+        { cause: error },
+      );
+    }
+
     throw new Error(
-      `Invalid Atom XML: ${xmlValidation.err.msg} at ${xmlValidation.err.line}:${xmlValidation.err.col}`,
+      `Invalid Atom XML: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     );
   }
 
@@ -513,7 +532,8 @@ export const validateAtomXml = (xml: string) => {
   }
 };
 
-const sitemapXml = async () => {
+const sitemapXml = async (providedBlogs?: BlogFile[]) => {
+  const allBlogs = providedBlogs ?? (await blogs());
   const urls: {
     loc: string;
     lastmod?: string;
@@ -525,7 +545,7 @@ const sitemapXml = async () => {
       changefreq: "weekly",
       priority: "1.0",
     },
-    ...(await blogs()).map((blog) => ({
+    ...allBlogs.map((blog) => ({
       loc: absoluteUrl(blogUrl(blog.slug)),
       lastmod: lastModifiedDate(blog.latestModifiedAt),
       changefreq: "monthly",
@@ -561,8 +581,9 @@ const robotsTxt = () => {
   ].join("\n")}\n`;
 };
 
-const llmsTxt = async () => {
-  const blogLinks = (await blogs()).map((blog) => {
+const llmsTxt = async (providedBlogs?: BlogFile[]) => {
+  const allBlogs = providedBlogs ?? (await blogs());
+  const blogLinks = allBlogs.map((blog) => {
     return [
       `- [${markdownEscape(blog.title)}](${absoluteUrl(blogUrl(blog.slug))}): ${markdownEscape(blog.description || blog.slug)}`,
       `  - [Markdown 源文档](${absoluteUrl(blog.publicPath)}): 适合纯文本上下文读取的原始文章内容`,
@@ -591,12 +612,30 @@ const atomArchivePath = (index: number) => {
   return `/atom/archive/${index}.xml`;
 };
 
-const atomEntryXml = async (blog: BlogFile) => {
+const renderedHtml = (
+  blog: BlogFile,
+  htmlCache?: Map<string, Promise<string>>,
+) => {
+  if (!htmlCache) return contentHtml(blog);
+
+  let pending = htmlCache.get(blog.slug);
+  if (!pending) {
+    pending = contentHtml(blog);
+    htmlCache.set(blog.slug, pending);
+  }
+
+  return pending;
+};
+
+const atomEntryXml = async (
+  blog: BlogFile,
+  htmlCache?: Map<string, Promise<string>>,
+) => {
   const url = absoluteUrl(blogUrl(blog.slug));
   const publishedAt = dateTime(blog.time);
   const updatedAt = dateTime(blog.latestModifiedAt ?? blog.time);
   const markdownUrl = absoluteUrl(blog.publicPath);
-  const html = atomContentHtml(String(await contentHtml(blog)), url);
+  const html = atomContentHtml(await renderedHtml(blog, htmlCache), url);
 
   return [
     "  <entry>",
@@ -625,12 +664,15 @@ const atomFeedUpdatedAt = (feedBlogs: BlogFile[]) => {
 
 const atomFeedXml = async (options: {
   additionalLinks?: string[];
+  htmlCache?: Map<string, Promise<string>>;
   isArchive?: boolean;
   selfPath: string;
   title?: string;
   blogs: BlogFile[];
 }) => {
-  const blogEntries = await Promise.all(options.blogs.map(atomEntryXml));
+  const blogEntries = await Promise.all(
+    options.blogs.map((blog) => atomEntryXml(blog, options.htmlCache)),
+  );
   const feedUpdatedAt = atomFeedUpdatedAt(options.blogs);
   const archiveAttributes = options.isArchive
     ? ` xmlns:fh="${feedHistoryNamespace}"`
@@ -662,7 +704,10 @@ const atomFeedXml = async (options: {
   return xml;
 };
 
-export const atomFeedDocuments = async (providedBlogs?: BlogFile[]) => {
+export const atomFeedDocuments = async (
+  providedBlogs?: BlogFile[],
+  htmlCache?: Map<string, Promise<string>>,
+) => {
   const allBlogs = providedBlogs ?? (await blogs());
   const recentLimit = Math.max(1, ATOM_RECENT_LIMIT);
   const recentBlogs = allBlogs.slice(0, recentLimit);
@@ -685,6 +730,7 @@ export const atomFeedDocuments = async (providedBlogs?: BlogFile[]) => {
         xml: await atomFeedXml({
           additionalLinks: links,
           blogs: archiveBlogs,
+          htmlCache,
           isArchive: true,
           selfPath: atomArchivePath(archiveIndex),
           title: `${SITE_NAME} 归档 ${archiveIndex}`,
@@ -706,6 +752,7 @@ export const atomFeedDocuments = async (providedBlogs?: BlogFile[]) => {
       xml: await atomFeedXml({
         additionalLinks: currentLinks,
         blogs: recentBlogs,
+        htmlCache,
         selfPath: "/atom.xml",
       }),
     },
@@ -713,13 +760,16 @@ export const atomFeedDocuments = async (providedBlogs?: BlogFile[]) => {
   ];
 };
 
-export const blogPreviewDocuments = async (providedBlogs?: BlogFile[]) => {
+export const blogPreviewDocuments = async (
+  providedBlogs?: BlogFile[],
+  htmlCache?: Map<string, Promise<string>>,
+) => {
   const allBlogs = providedBlogs ?? (await blogs());
 
   return (
     await Promise.all(
       allBlogs.map(async (blog) => {
-        const html = String(await contentHtml(blog));
+        const html = await renderedHtml(blog, htmlCache);
         const preview = blogPreviewWindows(html);
 
         return [
@@ -753,26 +803,36 @@ const previewRequest = (requestUrl?: string) => {
 
   if (!match?.[1] || !match[2]) return;
 
-  return {
-    slug: decodeURIComponent(match[1]),
-    hash: match[2] === "index" ? undefined : decodeURIComponent(match[2]),
-  };
+  try {
+    return {
+      slug: decodeURIComponent(match[1]),
+      hash: match[2] === "index" ? undefined : decodeURIComponent(match[2]),
+    };
+  } catch {
+    return;
+  }
 };
 
 export const generateSiteMetadata = async () => {
   await mkdir(outputDir, { recursive: true });
-  await mkdir(atomArchiveOutputDir, { recursive: true });
   await mkdir(blogPreviewOutputDir, { recursive: true });
-  const atomDocuments = await atomFeedDocuments();
-  const previewDocuments = await blogPreviewDocuments();
+  const allBlogs = await blogs();
+  const htmlCache = new Map<string, Promise<string>>();
+  const [atomDocuments, previewDocuments] = await Promise.all([
+    atomFeedDocuments(allBlogs, htmlCache),
+    blogPreviewDocuments(allBlogs, htmlCache),
+  ]);
 
   await Promise.all([
     writeFile(resolve(outputDir, "robots.txt"), robotsTxt()),
-    writeFile(resolve(outputDir, "sitemap.xml"), await sitemapXml()),
-    writeFile(resolve(outputDir, "llms.txt"), await llmsTxt()),
-    ...atomDocuments.map((document) =>
-      writeFile(resolve(outputDir, document.path.slice(1)), document.xml),
-    ),
+    writeFile(resolve(outputDir, "sitemap.xml"), await sitemapXml(allBlogs)),
+    writeFile(resolve(outputDir, "llms.txt"), await llmsTxt(allBlogs)),
+    ...atomDocuments.map(async (document) => {
+      const filePath = resolve(outputDir, document.path.slice(1));
+
+      await mkdir(dirname(filePath), { recursive: true });
+      await writeFile(filePath, document.xml);
+    }),
     ...previewDocuments.map(async (document) => {
       const filePath = resolve(outputDir, document.path.slice(1));
 
@@ -816,11 +876,14 @@ export const siteMetadataPlugin = (): Plugin => {
         }
       });
     },
-    async closeBundle() {
-      if (!isBuild) return;
+    buildApp: {
+      order: "post",
+      async handler() {
+        if (!isBuild) return;
 
-      await generateSiteMetadata();
-      await injectContentSecurityPolicy();
+        await generateSiteMetadata();
+        await injectContentSecurityPolicy();
+      },
     },
   };
 };

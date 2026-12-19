@@ -68,11 +68,30 @@ const hideAssistiveHeading = (node: HastElement) => {
 
 const rehypeHeadingId: Plugin = () => {
   return function (tree) {
+    const usedIds = new Set<string>();
+
+    const uniqueHeadingId = (baseId: string) => {
+      if (!usedIds.has(baseId)) {
+        usedIds.add(baseId);
+        return baseId;
+      }
+
+      let suffix = 1;
+      while (usedIds.has(`${baseId}-${suffix}`)) {
+        suffix += 1;
+      }
+
+      const candidate = `${baseId}-${suffix}`;
+      usedIds.add(candidate);
+      return candidate;
+    };
+
     const addHeadingIds = (node: HastNode) => {
       if (isElement(node) && headingNames.has(node.tagName)) {
-        const id = headingIdFromText(textContent(node));
+        const baseId = headingIdFromText(textContent(node));
 
-        if (id) {
+        if (baseId) {
+          const id = uniqueHeadingId(baseId);
           node.properties["id"] = id;
           hideAssistiveHeading(node);
           if (shouldShowHeadingAnchor(node)) {

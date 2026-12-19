@@ -3,8 +3,8 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { normalizeMarkdownResourceUrls } from "../pages/blog/@slug/markdownResources";
-import { firstCharacters, textContent } from "./markdownShared";
+import { normalizeMarkdownResourceUrls } from "../pages/blog/@slug/markdownResources.ts";
+import { firstCharacters, textContent } from "./markdownShared.ts";
 
 export type MarkdownMetadata = {
   /** 第一个标题的纯文本；没有标题时为 undefined。 */

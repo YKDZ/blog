@@ -77,6 +77,16 @@ test("生成适合 feed reader 的 Atom 正文 HTML", () => {
   );
 });
 
+test("拒绝语法错误的 Atom XML", () => {
+  expect(() =>
+    validateAtomXml(`<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Unclosed
+</feed>
+`),
+  ).toThrow("Invalid Atom XML:");
+});
+
 test("拒绝非 RFC3339 日期的 Atom feed", () => {
   expect(() =>
     validateAtomXml(`<?xml version="1.0" encoding="UTF-8"?>
@@ -161,4 +171,30 @@ test("生成按需加载的博客预览 JSON", async () => {
   expect(headingJson.html).toContain("<p>开头</p>");
   expect(headingJson.html).toContain('<h2 id="章节">');
   expect(headingJson.html).toContain("<p>目标正文</p>");
+});
+
+test("重复标题生成互不覆盖的预览 JSON", async () => {
+  const previews = await blogPreviewDocuments([
+    {
+      filePath: "/workspaces/blog/public/blogs/1-demo/index.md",
+      publicPath: "/blogs/1-demo/index.md",
+      time: Date.UTC(2026, 5, 1),
+      slug: "demo",
+      title: "Demo",
+      content: "# Demo\n\n## 小节\n\n第一段\n\n## 小节\n\n第二段",
+    } satisfies BlogFile,
+  ]);
+  const first = previews.find(
+    (preview) =>
+      preview.path === `/blog-previews/demo/${encodeURIComponent("小节")}.json`,
+  );
+  const second = previews.find(
+    (preview) =>
+      preview.path ===
+      `/blog-previews/demo/${encodeURIComponent("小节-1")}.json`,
+  );
+
+  expect(previews).toHaveLength(3);
+  expect(first?.json).toContain("第一段");
+  expect(second?.json).toContain("第二段");
 });

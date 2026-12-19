@@ -1,6 +1,29 @@
+import type { Root as HastRoot } from "hast";
 import type { Root, RootContent } from "mdast";
-import { defaultSchema, type Options as SanitizeSchema } from "rehype-sanitize";
-import type { Plugin } from "unified";
+import rehypeSanitize, {
+  defaultSchema,
+  type Options as SanitizeSchema,
+} from "rehype-sanitize";
+import rehypeStringify from "rehype-stringify";
+import remarkCjkFriendly from "remark-cjk-friendly/parseOnly";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified, type Plugin, type Processor } from "unified";
+
+import { normalizeMarkdownResourceUrls } from "../pages/blog/@slug/markdownResources.ts";
+import rehypeHeadingId from "../pages/blog/@slug/plugins/headingId.ts";
+import rehypeLinkTarget from "../pages/blog/@slug/plugins/linkTarget.ts";
+
+export type MarkdownRenderOptions = {
+  /** 移除第一个标题（标题由外层组件单独展示）。 */
+  removeFirstHeading?: boolean;
+  /**
+   * 额外挂载的处理器（例如博客文章专用的资源路径转换）。
+   * 巴别图书馆等纯文本场景不需要传。
+   */
+  applyPlugin?: (processor: Processor<Root>) => void;
+};
 
 export const sanitizeSchema: SanitizeSchema = {
   ...defaultSchema,
@@ -30,6 +53,38 @@ export const remarkRemoveFirstHeading: Plugin<[], Root> = () => {
 
     if (index !== -1) tree.children.splice(index, 1);
   };
+};
+
+/**
+ * 博客与巴别图书馆共用的 Markdown 渲染管线基础实现。
+ * 服务端额外传入代码高亮插件，浏览器端不传以避免把 shiki 打进客户端。
+ */
+export const renderMarkdownPipeline = async (
+  content: string,
+  options: MarkdownRenderOptions = {},
+  postSanitizePlugins: readonly Plugin<[], HastRoot>[] = [],
+): Promise<string> => {
+  const remarkProcessor = unified().use(remarkParse).use(remarkGfm);
+
+  if (options.removeFirstHeading) remarkProcessor.use(remarkRemoveFirstHeading);
+  options.applyPlugin?.(remarkProcessor);
+
+  const rehypeProcessor = remarkProcessor
+    .use(remarkCjkFriendly)
+    .use(remarkRehype)
+    .use(rehypeLinkTarget)
+    .use(rehypeSanitize, sanitizeSchema);
+
+  for (const plugin of postSanitizePlugins) {
+    rehypeProcessor.use(plugin);
+  }
+
+  return String(
+    await rehypeProcessor
+      .use(rehypeHeadingId)
+      .use(rehypeStringify)
+      .process(normalizeMarkdownResourceUrls(content)),
+  );
 };
 
 export const textContent = (node: RootContent): string => {

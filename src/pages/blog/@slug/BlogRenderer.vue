@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useClipboard, useEventListener } from "@vueuse/core";
+import { useClipboard } from "@vueuse/core";
 import { computed, nextTick, onMounted, ref } from "vue";
 
 import { setTrustedBlogHtml } from "@/trustedTypes";
@@ -58,6 +58,14 @@ const activePreviewTargetsTitle = computed(() => {
   );
 });
 
+const safeDecodeURIComponent = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 const internalBlogLink = (href: string) => {
   const url = new URL(href, window.location.href);
 
@@ -66,7 +74,7 @@ const internalBlogLink = (href: string) => {
   if (url.pathname === window.location.pathname && url.hash) {
     return {
       slug: props.currentSlug,
-      hash: decodeURIComponent(url.hash.slice(1)),
+      hash: safeDecodeURIComponent(url.hash.slice(1)),
     };
   }
 
@@ -75,8 +83,8 @@ const internalBlogLink = (href: string) => {
   if (!match?.[1]) return;
 
   return {
-    slug: decodeURIComponent(match[1]),
-    hash: url.hash ? decodeURIComponent(url.hash.slice(1)) : "",
+    slug: safeDecodeURIComponent(match[1]),
+    hash: url.hash ? safeDecodeURIComponent(url.hash.slice(1)) : "",
   };
 };
 
@@ -210,10 +218,10 @@ const resetHeadingAnchor = (anchor: HTMLAnchorElement) => {
 const markHeadingAnchorCopied = (anchor: HTMLAnchorElement) => {
   anchor.dataset.copied = "true";
 
-  useEventListener(anchor, "mouseleave", () => resetHeadingAnchor(anchor), {
+  anchor.addEventListener("mouseleave", () => resetHeadingAnchor(anchor), {
     once: true,
   });
-  useEventListener(anchor, "blur", () => resetHeadingAnchor(anchor), {
+  anchor.addEventListener("blur", () => resetHeadingAnchor(anchor), {
     once: true,
   });
 };
@@ -244,13 +252,11 @@ const scrollPreviewToHash = async (hash: string) => {
 
   if (!body) return;
 
-  if (!hash) {
+  if (!hash || hash === headingIdFromText(activePreview.value?.title ?? "")) {
     body.scrollTop = 0;
     clearPreviewHighlight();
     return;
   }
-
-  if (hash === headingIdFromText(activePreview.value?.title ?? "")) return;
 
   const target = body.querySelector<HTMLElement>(`#${CSS.escape(hash)}`);
 

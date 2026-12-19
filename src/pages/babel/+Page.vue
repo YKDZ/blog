@@ -324,6 +324,7 @@ const readerRendering = ref(false);
 const readerError = ref<string>();
 const readerComponent = shallowRef<Component>();
 let previousRawUrl: string | undefined;
+let readerVersion = 0;
 
 const currentTitleId = computed(() =>
   headingIdFromText(currentBookTitle.value),
@@ -350,8 +351,15 @@ const currentShelfLabel = computed(() => {
 });
 
 const currentModifiedAt = computed(() =>
-  currentBook.value ? "修改于 ? 月 ? 日" : undefined,
+  currentBook.value ? "修改于 ? 年 ? 月 ? 日" : undefined,
 );
+
+const revokePreviousRawUrl = () => {
+  if (!previousRawUrl) return;
+
+  URL.revokeObjectURL(previousRawUrl);
+  previousRawUrl = undefined;
+};
 
 const showBook = async (book: BookItem) => {
   if (
@@ -361,6 +369,7 @@ const showBook = async (book: BookItem) => {
     return;
   }
 
+  const version = ++readerVersion;
   currentBook.value = book;
   currentBookTitle.value = bookTitle(book.text) || "（空书）";
   view.value = "read";
@@ -369,7 +378,7 @@ const showBook = async (book: BookItem) => {
   readerError.value = undefined;
   readerRendering.value = true;
 
-  if (previousRawUrl) URL.revokeObjectURL(previousRawUrl);
+  revokePreviousRawUrl();
 
   previousRawUrl = URL.createObjectURL(
     new Blob([book.text], { type: "text/markdown;charset=utf-8" }),
@@ -381,14 +390,20 @@ const showBook = async (book: BookItem) => {
       import("../blog/@slug/BlogRenderer.vue"),
       import("@/lib/markdownClient"),
     ]);
-    readerComponent.value = markRaw(BlogRenderer);
-    readerHtml.value = await renderMarkdown(book.text, {
+    const html = await renderMarkdown(book.text, {
       removeFirstHeading: true,
     });
+
+    if (version !== readerVersion) return;
+
+    readerComponent.value = markRaw(BlogRenderer);
+    readerHtml.value = html;
   } catch (error) {
+    if (version !== readerVersion) return;
+
     readerError.value = error instanceof Error ? error.message : String(error);
   } finally {
-    readerRendering.value = false;
+    if (version === readerVersion) readerRendering.value = false;
   }
 };
 
@@ -413,6 +428,8 @@ const navigateFromHash = () => {
 
       void showBook({ bookNumber, text });
     } catch {
+      readerVersion += 1;
+      readerRendering.value = false;
       view.value = "browse";
       startEnumeration();
     }
@@ -420,6 +437,8 @@ const navigateFromHash = () => {
     return;
   }
 
+  readerVersion += 1;
+  readerRendering.value = false;
   view.value = "browse";
   startEnumeration();
 };
@@ -432,6 +451,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  activeVersion += 1;
+  readerVersion += 1;
+  revokePreviousRawUrl();
   window.removeEventListener("hashchange", navigateFromHash);
 });
 </script>

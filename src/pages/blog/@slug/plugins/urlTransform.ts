@@ -1,17 +1,18 @@
-import { dirname, extname, resolve } from "node:path";
+import { dirname, extname } from "node:path";
 
 import type { Image, Link, Root } from "mdast";
 import type { Plugin } from "unified";
 import { visit } from "unist-util-visit";
 
+import { imageAssetForPath } from "../imageAssets.ts";
+import { blogUrl, slugFromDirName, type BlogFile } from "../lib.ts";
 import {
-  imageAssetForPath,
-  PUBLIC_DIR,
+  decodePathname,
   publicUrlFromPath,
-} from "../imageAssets";
-import { blogUrl, slugFromDirName, type BlogFile } from "../lib";
-
-const URL_WITH_SCHEME = /^[a-z][a-z\d+.-]*:/i;
+  resolvePublicReference,
+  splitUrl,
+  URL_WITH_SCHEME,
+} from "../publicPaths.ts";
 
 const isPassthroughUrl = (url: string) => {
   return (
@@ -22,41 +23,9 @@ const isPassthroughUrl = (url: string) => {
   );
 };
 
-const splitUrl = (url: string) => {
-  const match = /^(?<pathname>[^?#]*)(?<query>\?[^#]*)?(?<hash>#.*)?$/.exec(
-    url,
-  );
-
-  return {
-    pathname: match?.groups?.["pathname"] ?? url,
-    query: match?.groups?.["query"] ?? "",
-    hash: match?.groups?.["hash"] ?? "",
-  };
-};
-
-const decodePathname = (pathname: string) => {
-  try {
-    return decodeURI(pathname);
-  } catch {
-    return pathname;
-  }
-};
-
 const slugFromMarkdownPath = (filePath: string) => {
   const blogDir = dirname(filePath);
   return slugFromDirName(blogDir.split(/[\\/]/).at(-1) ?? "");
-};
-
-const resolvePublicReference = (fromFilePath: string, pathname: string) => {
-  if (pathname === "public") {
-    return PUBLIC_DIR;
-  }
-
-  if (pathname.startsWith("public/")) {
-    return resolve(PUBLIC_DIR, pathname.slice("public/".length));
-  }
-
-  return resolve(dirname(fromFilePath), pathname);
 };
 
 type UrlTransformOptions = {

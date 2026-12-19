@@ -88,3 +88,15 @@ test("结构化数据序列化为 JSON-LD", () => {
     blogPostingStructuredData(blog),
   );
 });
+
+test("JSON-LD 序列化转义 script 闭合标签防止破坏 HTML", () => {
+  const serialized = jsonLd({
+    headline: "</script><script>alert(1)</script>",
+  });
+
+  expect(serialized).not.toContain("</script>");
+  expect(serialized).toContain("\\u003c/script>");
+  expect(JSON.parse(serialized)).toEqual({
+    headline: "</script><script>alert(1)</script>",
+  });
+});

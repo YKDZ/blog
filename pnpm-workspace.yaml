@@ -1,5 +1,9 @@
 nodeLinker: isolated
 
+preferSymlinkedExecutables: true
+
+shellEmulator: true
+
 autoInstallPeers: false
 
 minimumReleaseAge: 1440
@@ -8,89 +12,57 @@ minimumReleaseAgeStrict: true
 
 overrides:
   "@types/hast": ^3.0.5
+  "mdast-util-to-markdown-cjk-friendly>mdast-util-to-markdown:peer": "-"
+  "vue>typescript": "-"
 
 catalog:
-  "@iconify/json": ^2.2.509
+  "@iconify/json": ^2.2.571
   "@iconify/tailwind4": ^1.2.3
   "@tailwindcss/typography": ^0.5.20
-  "@tailwindcss/vite": ^4.3.2
-  "@tsconfig/node24": ^24.0.4
+  "@tailwindcss/vite": ^4.3.5
+  "@tsconfig/node26": ^26.0.2
   "@types/hast": ^3.0.5
   "@types/mdast": ^4.0.4
-  "@types/node": ^24.13.3
-  "@vitejs/plugin-vue": ^6.0.8
+  "@types/node": ^26.6.12
+  "@vitejs/plugin-vue": ^6.1.2
   "@vue/tsconfig": ^0.9.1
-  "@vueuse/core": ^14.3.0
-  fast-xml-parser: ^5.10.0
-  fast-xml-validator: ^1.2.0
-  oxfmt: ^0.62.0
-  oxlint: ^1.77.0
-  oxlint-tsgolint: ^7.0.2001
+  "@vueuse/core": ^15.1.0
+  fast-xml-parser: ^5.12.1
+  fast-xml-validator: ^1.4.4
+  oxfmt: ^0.83.0
+  oxlint: ^1.98.0
   rehype-parse: ^9.0.1
   rehype-sanitize: ^6.0.0
   rehype-stringify: ^10.0.1
-  remark: ^15.0.1
-  remark-cjk-friendly: ^2.3.1
-  remark-frontmatter: ^5.0.0
+  remark-cjk-friendly: ^2.3.5
   remark-gfm: ^4.0.1
   remark-parse: ^11.0.0
   remark-rehype: ^11.1.2
-  sharp: ^0.35.3
-  shiki: ^4.3.1
-  tailwindcss: ^4.3.2
-  tsx: ^4.23.1
-  typescript: ^5.9.3
+  sharp: ^0.35.6
+  shiki: ^4.6.1
+  tailwindcss: ^4.3.5
+  tsrs: ^7.1.0
+  tsx: ^4.23.16
+  typescript: npm:@typescript/typescript6@^6.0.2
   unified: ^11.0.5
-  unist-util-visit: ^5.1.0
-  vike: ^0.4.260
-  vike-vue: ^0.9.13
-  vite: ^8.1.4
-  vitest: ^4.1.10
-  vue: ^3.5.39
-  vue-tsc: ^3.3.7
+  unist-util-visit: ^5.2.0
+  vike: ^0.5.1
+  vike-vue: ^0.9.18
+  vite: ^8.4.4
+  vitest: ^5.1.2
+  vue: ^3.5.48
+  vue-tsc: ^3.4.3
 
 allowBuilds:
-  "@parcel/watcher": true
   esbuild: true
 
 minimumReleaseAgeExclude:
-  - "@oxfmt/binding-android-arm-eabi@0.62.0"
-  - "@oxfmt/binding-android-arm64@0.62.0"
-  - "@oxfmt/binding-darwin-arm64@0.62.0"
-  - "@oxfmt/binding-darwin-x64@0.62.0"
-  - "@oxfmt/binding-freebsd-x64@0.62.0"
-  - "@oxfmt/binding-linux-arm-gnueabihf@0.62.0"
-  - "@oxfmt/binding-linux-arm-musleabihf@0.62.0"
-  - "@oxfmt/binding-linux-arm64-gnu@0.62.0"
-  - "@oxfmt/binding-linux-arm64-musl@0.62.0"
-  - "@oxfmt/binding-linux-ppc64-gnu@0.62.0"
-  - "@oxfmt/binding-linux-riscv64-gnu@0.62.0"
-  - "@oxfmt/binding-linux-riscv64-musl@0.62.0"
-  - "@oxfmt/binding-linux-s390x-gnu@0.62.0"
-  - "@oxfmt/binding-linux-x64-gnu@0.62.0"
-  - "@oxfmt/binding-linux-x64-musl@0.62.0"
-  - "@oxfmt/binding-openharmony-arm64@0.62.0"
-  - "@oxfmt/binding-win32-arm64-msvc@0.62.0"
-  - "@oxfmt/binding-win32-ia32-msvc@0.62.0"
-  - "@oxfmt/binding-win32-x64-msvc@0.62.0"
-  - "@oxlint/binding-android-arm-eabi@1.77.0"
-  - "@oxlint/binding-android-arm64@1.77.0"
-  - "@oxlint/binding-darwin-arm64@1.77.0"
-  - "@oxlint/binding-darwin-x64@1.77.0"
-  - "@oxlint/binding-freebsd-x64@1.77.0"
-  - "@oxlint/binding-linux-arm-gnueabihf@1.77.0"
-  - "@oxlint/binding-linux-arm-musleabihf@1.77.0"
-  - "@oxlint/binding-linux-arm64-gnu@1.77.0"
-  - "@oxlint/binding-linux-arm64-musl@1.77.0"
-  - "@oxlint/binding-linux-ppc64-gnu@1.77.0"
-  - "@oxlint/binding-linux-riscv64-gnu@1.77.0"
-  - "@oxlint/binding-linux-riscv64-musl@1.77.0"
-  - "@oxlint/binding-linux-s390x-gnu@1.77.0"
-  - "@oxlint/binding-linux-x64-gnu@1.77.0"
-  - "@oxlint/binding-linux-x64-musl@1.77.0"
-  - "@oxlint/binding-openharmony-arm64@1.77.0"
-  - "@oxlint/binding-win32-arm64-msvc@1.77.0"
-  - "@oxlint/binding-win32-ia32-msvc@1.77.0"
-  - "@oxlint/binding-win32-x64-msvc@1.77.0"
-  - oxfmt@0.62.0
-  - oxlint@1.77.0
+  - "@tsrs/darwin-arm64@7.1.0"
+  - "@tsrs/darwin-x64@7.1.0"
+  - "@tsrs/linux-arm64-gnu@7.1.0"
+  - "@tsrs/linux-arm64-musl@7.1.0"
+  - "@tsrs/linux-x64-gnu@7.1.0"
+  - "@tsrs/linux-x64-musl@7.1.0"
+  - "@tsrs/win32-arm64@7.1.0"
+  - "@tsrs/win32-x64@7.1.0"
+  - tsrs@7.1.0

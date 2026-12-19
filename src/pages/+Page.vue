@@ -3,26 +3,18 @@ import { useData } from "vike-vue/useData";
 import { computed } from "vue";
 
 import BlogListItem from "@/components/BlogListItem.vue";
-import type { PostCardItem } from "@/lib/post";
+import { formatBlogDate, type PostCardItem } from "@/lib/post";
 
 import type { BlogListItem as BlogListItemData } from "./blog/@slug/types";
 
 const { blogs } = useData<{ blogs: BlogListItemData[] }>();
-
-const formatDate = (time: number) => {
-  const [year, month, day] = new Date(time)
-    .toISOString()
-    .slice(0, 10)
-    .split("-");
-  return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`;
-};
 
 const items = computed<PostCardItem[]>(() =>
   blogs.map((blog) => ({
     title: blog.title,
     href: `/blog/${blog.slug}/`,
     description: blog.description,
-    time: formatDate(blog.time),
+    time: formatBlogDate(blog.time),
   })),
 );
 </script>

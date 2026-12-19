@@ -14,8 +14,10 @@ const props = defineProps<{
   markdownTarget?: string;
 }>();
 
-const markdownTitle = computed(
-  () => `查看《${props.ariaTitle}》的 Markdown 原文`,
+const markdownTitle = computed(() =>
+  props.ariaTitle
+    ? `查看《${props.ariaTitle}》的 Markdown 原文`
+    : "查看 Markdown 原文",
 );
 </script>
 
