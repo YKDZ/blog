@@ -49,6 +49,7 @@ const volumeInput = ref("0");
 const adjusterError = ref<string>();
 let activeVersion = 0;
 let lastHandledSignature: string | undefined;
+let shelfInitialized = false;
 
 const currentInputSignature = () =>
   `${hexagonInput.value}|${wallInput.value}|${shelfInput.value}|${volumeInput.value}|${queryInput.value}`;
@@ -65,6 +66,13 @@ const randomizeStart = () => {
   shelfInput.value = String(location.shelfOnWall);
   volumeInput.value = String(location.volume);
   lastHandledSignature = currentInputSignature();
+};
+
+const ensureShelfInitialized = () => {
+  if (shelfInitialized) return;
+
+  shelfInitialized = true;
+  randomizeStart();
 };
 
 const parseStartBookNumber = (): bigint => {
@@ -228,6 +236,7 @@ const loadMore = () => {
 };
 
 const onSubmitShelf = () => {
+  shelfInitialized = true;
   queryInput.value = "";
   startEnumeration();
 };
@@ -328,11 +337,16 @@ const scrollToCurrentHash = () => {
   document.getElementById(id)?.scrollIntoView();
 };
 
+const clearInitialBookFlag = () => {
+  delete document.documentElement.dataset.babelBook;
+};
+
 const showBook = (book: BookItem) => {
   if (
     currentBook.value?.bookNumber === book.bookNumber &&
     view.value === "read"
   ) {
+    clearInitialBookFlag();
     return;
   }
 
@@ -350,11 +364,12 @@ const showBook = (book: BookItem) => {
   );
   rawMarkdownHref.value = previousRawUrl;
 
-  if (window.location.hash) {
-    void nextTick(scrollToCurrentHash);
-  } else {
-    window.scrollTo(0, 0);
-  }
+  if (!window.location.hash) window.scrollTo(0, 0);
+
+  void nextTick(() => {
+    clearInitialBookFlag();
+    scrollToCurrentHash();
+  });
 };
 
 const openBook = (book: BookItem) => {
@@ -379,7 +394,7 @@ const readBookCodeFromLocation = (): string | undefined => {
   const params = new URLSearchParams(window.location.search);
   const queryCode = params.get("book");
 
-  if (queryCode !== null) return queryCode;
+  if (queryCode) return queryCode;
 
   const legacyMatch = /^#\/book\/([0-9A-Za-z]+)$/.exec(window.location.hash);
 
@@ -392,9 +407,11 @@ const readBookCodeFromLocation = (): string | undefined => {
 };
 
 const returnToBrowse = () => {
+  clearInitialBookFlag();
   view.value = "browse";
 
   if (books.value.length === 0 && !loading.value) {
+    ensureShelfInitialized();
     startEnumeration();
   }
 };
@@ -411,6 +428,7 @@ const navigateFromLocation = () => {
     const bookNumber = fromBase62(code);
 
     if (currentBook.value?.bookNumber === bookNumber && view.value === "read") {
+      clearInitialBookFlag();
       return;
     }
 
@@ -435,7 +453,6 @@ const navigateFromLocation = () => {
 };
 
 onMounted(() => {
-  randomizeStart();
   window.addEventListener("popstate", navigateFromLocation);
   window.addEventListener("babel:navigate", navigateFromLocation);
   navigateFromLocation();
@@ -443,6 +460,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   activeVersion += 1;
+  clearInitialBookFlag();
   revokePreviousRawUrl();
   window.removeEventListener("popstate", navigateFromLocation);
   window.removeEventListener("babel:navigate", navigateFromLocation);
@@ -450,7 +468,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="view === 'browse'" class="space-y-8">
+  <section v-if="view === 'browse'" data-babel-browse class="space-y-8">
     <header class="space-y-3">
       <h1 class="text-3xl leading-snug font-semibold tracking-normal">
         <a

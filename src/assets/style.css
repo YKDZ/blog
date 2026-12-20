@@ -330,6 +330,10 @@
     background: var(--page-highlight-bg);
     outline: none;
   }
+
+  :root[data-babel-book="1"] [data-babel-browse] {
+    display: none;
+  }
 }
 
 @layer utilities {
