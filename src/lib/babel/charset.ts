@@ -232,16 +232,12 @@ export const assertTextInCharset = (
 };
 
 /**
- * 字符集指纹：对字符序列和最大长度做 FNV-1a 64 位哈希。
- * 图书编号依赖字符集，指纹用于标识编号所对应的“图书馆版本”。
+ * 字符集指纹：对置换版本与字符序列做 FNV-1a 64 位哈希。
+ * 图书编号依赖字符集与置换规则，指纹用于标识编号所对应的“图书馆版本”。
  */
-export const charsetFingerprint = (
-  charset: readonly string[],
-  maxLength: number,
-  version = PERMUTE_VERSION,
-): string => {
+export const charsetFingerprint = (charset: readonly string[]): string => {
   let hash = 0xcbf29ce484222325n;
-  const data = `${version}\u0000${maxLength}\u0000` + charset.join("");
+  const data = `${PERMUTE_VERSION}\u0000${charset.join("")}`;
 
   for (const char of Array.from(data)) {
     hash ^= BigInt(char.codePointAt(0) ?? 0);

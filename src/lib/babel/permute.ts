@@ -124,7 +124,6 @@ const roundDigits = (
 export const permuteDigits = (
   digits: readonly number[],
   radixNumber: number,
-  rounds = PERMUTE_ROUNDS,
 ): number[] => {
   const length = digits.length;
 
@@ -139,7 +138,7 @@ export const permuteDigits = (
   let left = digits.slice(0, a);
   let right = digits.slice(a);
 
-  for (let round = 0; round < rounds; round++) {
+  for (let round = 0; round < PERMUTE_ROUNDS; round++) {
     const pad = roundDigits(right, a, round, length, radix);
     const sum = addDigitsMod(left, pad, radixNumber);
 
@@ -154,7 +153,6 @@ export const permuteDigits = (
 export const unpermuteDigits = (
   digits: readonly number[],
   radixNumber: number,
-  rounds = PERMUTE_ROUNDS,
 ): number[] => {
   const length = digits.length;
 
@@ -169,7 +167,7 @@ export const unpermuteDigits = (
   let left = digits.slice(0, a);
   let right = digits.slice(a);
 
-  for (let round = rounds - 1; round >= 0; round--) {
+  for (let round = PERMUTE_ROUNDS - 1; round >= 0; round--) {
     // 当前状态是第 round 轮之后的结果：a = a_{round+1} = b_round，
     // b = b_{round+1} = a_round。反推这一轮：
     //   R_round = L_{round+1}，L_round = (R_{round+1} - F_round(R_round)) mod R^a_round
@@ -229,7 +227,7 @@ export const unpermuteRank = (
 export const permuteRange = (
   value: bigint,
   count: bigint,
-  seed = 0n,
+  seed: bigint,
 ): bigint => {
   if (count <= 0n) throw new RangeError("count 必须是正整数");
   if (value < 0n || value >= count) {

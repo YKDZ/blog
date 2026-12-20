@@ -1,4 +1,3 @@
-import { fromBase62 } from "./base62";
 import {
   assertValidCharset,
   charsetFingerprint,
@@ -10,13 +9,11 @@ import {
   BOOKS_PER_SHELF,
   BORGES_CHARS_PER_LINE,
   BORGES_LINES_PER_PAGE,
-  MAX_BOOK_LENGTH,
   SHELVES_PER_HEXAGON,
   SHELVES_PER_WALL,
 } from "./config";
 import { buildKmpAutomaton, type KmpAutomaton } from "./kmp";
 import {
-  PERMUTE_VERSION,
   permuteDigits,
   permuteRange,
   permuteRank,
@@ -49,20 +46,6 @@ export type BookItem = {
   text: string;
 };
 
-export type BabelLibraryOptions = {
-  /** 允许的书籍最大长度，默认取原版最大长度。 */
-  maxLength?: number;
-};
-
-export type EnumerationOptions = {
-  /** 只枚举长度不超过该值的书，默认取图书馆最大长度。 */
-  maxLength?: number;
-  /** 跳过前面的多少本。 */
-  offset?: number;
-  /** 最多产出多少本。 */
-  limit?: number;
-};
-
 /** 精确计数时允许的 DP 工作量上限（长度 × 模式长度）。 */
 const MAX_DP_WORK = 2_000_000;
 
@@ -73,7 +56,6 @@ const emptyGenerator = <T>(): Generator<T> => {
 export type BabelLibrary = {
   readonly charset: readonly string[];
   readonly size: number;
-  readonly maxLength: number;
   /** 字符集指纹，标识该编号体系对应的图书馆版本。 */
   readonly fingerprint: string;
   /**
@@ -81,22 +63,21 @@ export type BabelLibrary = {
    * offset(L) 正是“所有长度为 L 的书”在全局编号中的起点。
    */
   offset: (length: number) => bigint;
-  /** 窗口 W 内（长度 0..W）的书籍总数。 */
-  totalBooks: (windowSize: number) => bigint;
+  /** 窗口 maxLength 内（长度 0..maxLength）的书籍总数。 */
+  totalBooks: (maxLength: number) => bigint;
   /**
-   * 文本 → 图书编号（全局唯一整数，长度升序；同一长度内部经过可逆
+   * 文本 → 图书编号（全局唯一非负整数，长度升序；同一长度内部经过可逆
    * 伪随机置换，使连号的书看起来互不相关）。
    */
   textToBookNumber: (text: string) => bigint;
   /** 图书编号 → 文本。 */
-  bookNumberToText: (bookNumber: bigint | string) => string;
+  bookNumberToText: (bookNumber: bigint) => string;
   /** 图书编号 → 文本长度。 */
-  bookNumberToLength: (bookNumber: bigint | string) => number;
-  bookLocation: (bookNumber: bigint | string) => BookLocation;
+  bookNumberToLength: (bookNumber: bigint) => number;
+  bookLocation: (bookNumber: bigint) => BookLocation;
   /** 书架号（房间/墙/层/卷）→ 图书编号。 */
   bookNumberFromLocation: (location: {
-    /** 房间号：内部使用 bigint，外部输入为 base62 短编号。 */
-    hexagon: bigint | string;
+    hexagon: bigint;
     wall: number;
     shelfOnWall: number;
     volume: number;
@@ -107,52 +88,32 @@ export type BabelLibrary = {
    * 精确统计：长度不超过 maxLength 的书中，包含 pattern 的书有多少本。
    * 空模式返回窗口内全部书的总数。
    */
-  countBooksContaining: (pattern: string, maxLength?: number) => bigint;
+  countBooksContaining: (pattern: string, maxLength: number) => bigint;
   /** 按长度统计：countsByLength(pattern, W)[L] 为长度为 L 且包含 pattern 的书数。 */
   countsByLength: (pattern: string, maxLength: number) => bigint[];
   /**
    * 惰性生成所有包含 pattern 的书（每本只出现一次）。顺序为：第一本
    * 是最短纯子串书，之后长度升序、同一长度内伪随机排列。空模式等价于按
-   * 编号升序枚举窗口内的全部书。
-   * 返回的数量级是 size^maxLength，永远无法穷尽，迭代器按需产出。
+   * 编号升序枚举馆内全部书。传入 maxLength 时仅枚举长度不超过该值的书。
    */
-  booksContaining: (
-    pattern: string,
-    options?: EnumerationOptions,
-  ) => Generator<BookItem>;
-  /** 惰性生成窗口 W 内（长度 0..W）的全部书，按全局编号升序。 */
-  allBooks: (
-    windowSize: number,
-    options?: EnumerationOptions,
-  ) => Generator<BookItem>;
+  booksContaining: (pattern: string, maxLength?: number) => Generator<BookItem>;
+  /** 惰性生成全部书（传入 maxLength 时仅枚举长度 0..maxLength），按全局编号升序。 */
+  allBooks: (maxLength?: number) => Generator<BookItem>;
   /**
-   * 惰性枚举从指定图书编号开始的所有书（编号升序，直到图书馆尽头）。
+   * 惰性枚举从指定图书编号开始的所有书（编号升序）。
    * 起始编号只做一次长度定位，后续编号递增时逐本还原置换后的文本，
-   * 适合从任意书架号开始浏览。
+   * 适合从任意书架号开始无限浏览。
    */
-  booksFrom: (
-    bookNumber: bigint | string,
-    options?: EnumerationOptions,
-  ) => Generator<BookItem>;
-};
-
-const asBigInt = (value: bigint | string): bigint => {
-  if (typeof value === "bigint") return value;
-
-  if (!/^\d+$/.test(value)) {
-    throw new RangeError(`图书编号必须是十进制非负整数：${value}`);
-  }
-
-  return BigInt(value);
+  booksFrom: (bookNumber: bigint) => Generator<BookItem>;
 };
 
 const assertNonNegative = (value: bigint): void => {
   if (value < 0n) throw new RangeError("图书编号不能为负数");
 };
 
-const assertLengthInRange = (length: number, maxLength: number): void => {
-  if (length > maxLength) {
-    throw new RangeError(`文本长度 ${length} 超过图书馆最大长度 ${maxLength}`);
+const assertValidWindow = (maxLength: number): void => {
+  if (!Number.isInteger(maxLength) || maxLength < 0) {
+    throw new RangeError("窗口大小必须是非负整数");
   }
 };
 
@@ -166,7 +127,7 @@ const missingCharsetError = (char: string): RangeError => {
 };
 
 /**
- * 创建一座巴别图书馆。
+ * 创建一座巴别图书馆（字符集上所有有限长度文本 Σ* 与自然数 ℕ 的双射）。
  *
  * 编号规则：全局编号为单个非负整数（0 号为空书）。长度更短的书编号更小；
  * 同一长度内部按可逆伪随机置换排列，让连号的书看起来互不相关；
@@ -174,17 +135,10 @@ const missingCharsetError = (char: string): RangeError => {
  */
 export const createLibrary = (
   charset: readonly string[] = BASE_CHARSET,
-  options: BabelLibraryOptions = {},
 ): BabelLibrary => {
   assertValidCharset(charset);
 
   const size = charset.length;
-  const maxLength = options.maxLength ?? MAX_BOOK_LENGTH;
-
-  if (!Number.isInteger(maxLength) || maxLength < 0) {
-    throw new RangeError("最大长度必须是非负整数");
-  }
-
   const charToIndex = new Map(charset.map((char, index) => [char, index]));
   const radix = BigInt(size);
   const offsetCache = new Map<number, bigint>();
@@ -296,6 +250,12 @@ export const createLibrary = (
     return value;
   };
 
+  const totalBooks = (maxLength: number): bigint => {
+    assertValidWindow(maxLength);
+
+    return offset(maxLength + 1);
+  };
+
   const patternIndices = (pattern: string): number[] => {
     const indices: number[] = [];
 
@@ -318,30 +278,22 @@ export const createLibrary = (
   };
 
   const textToBookNumber = (text: string): bigint => {
-    const chars = Array.from(text);
-    assertLengthInRange(chars.length, maxLength);
     const rankDigits = patternIndices(text);
 
-    return (
-      offset(chars.length) +
-      digitsToRank(rankDigitsToPermutedDigits(chars.length, rankDigits))
-    );
+    return digitsToBookNumber(rankDigits);
   };
 
-  const bookNumberToLength = (value: bigint | string): number => {
-    const number = asBigInt(value);
+  const bookNumberToLength = (number: bigint): number => {
     assertNonNegative(number);
+
+    if (size === 1) return Number(number);
 
     let low = 0;
     let high = 1;
 
-    while (high <= maxLength && offset(high) <= number) {
+    while (offset(high) <= number) {
       low = high;
-      high = Math.min(maxLength + 1, high * 2);
-    }
-
-    if (high > maxLength && offset(maxLength + 1) <= number) {
-      throw new RangeError(`图书编号超出图书馆范围（最大长度 ${maxLength}）`);
+      high *= 2;
     }
 
     while (low + 1 < high) {
@@ -354,8 +306,7 @@ export const createLibrary = (
     return low;
   };
 
-  const bookNumberToText = (value: bigint | string): string => {
-    const number = asBigInt(value);
+  const bookNumberToText = (number: bigint): string => {
     const length = bookNumberToLength(number);
 
     return permutedDigitsToRankDigits(
@@ -382,8 +333,7 @@ export const createLibrary = (
     return false;
   };
 
-  const bookLocation = (value: bigint | string): BookLocation => {
-    const number = asBigInt(value);
+  const bookLocation = (number: bigint): BookLocation => {
     assertNonNegative(number);
     const booksPerHexagon = BigInt(BOOKS_PER_HEXAGON);
     const hexagon = number / booksPerHexagon;
@@ -400,7 +350,7 @@ export const createLibrary = (
   };
 
   const bookNumberFromLocation = (location: {
-    hexagon: bigint | string;
+    hexagon: bigint;
     wall: number;
     shelfOnWall: number;
     volume: number;
@@ -424,12 +374,12 @@ export const createLibrary = (
       throw new RangeError(`卷必须在 0..${BOOKS_PER_SHELF - 1} 之间`);
     }
 
-    const hex = typeof hexagon === "bigint" ? hexagon : fromBase62(hexagon);
-    assertNonNegative(hex);
+    assertNonNegative(hexagon);
     const shelf = wall * SHELVES_PER_WALL + shelfOnWall;
 
     return (
-      hex * BigInt(BOOKS_PER_HEXAGON) + BigInt(shelf * BOOKS_PER_SHELF + volume)
+      hexagon * BigInt(BOOKS_PER_HEXAGON) +
+      BigInt(shelf * BOOKS_PER_SHELF + volume)
     );
   };
 
@@ -476,12 +426,10 @@ export const createLibrary = (
     }
   };
 
-  const countsByLength = (pattern: string, windowSize: number): bigint[] => {
-    if (windowSize < 0) {
-      throw new RangeError("窗口大小不能为负数");
-    }
+  const countsByLength = (pattern: string, maxLength: number): bigint[] => {
+    assertValidWindow(maxLength);
 
-    if (windowSize > 5_000) {
+    if (maxLength > 5_000) {
       throw new RangeError("按长度统计仅支持不超过 5000 的窗口");
     }
 
@@ -491,18 +439,18 @@ export const createLibrary = (
     if (m === 0) {
       const powers: bigint[] = [];
 
-      for (let length = 0; length <= windowSize; length++) {
+      for (let length = 0; length <= maxLength; length++) {
         powers.push(radix ** BigInt(length));
       }
 
       return powers;
     }
 
-    if (m > windowSize) return new Array<bigint>(windowSize + 1).fill(0n);
+    if (m > maxLength) return new Array<bigint>(maxLength + 1).fill(0n);
 
-    if (m * windowSize > MAX_DP_WORK) {
+    if (m * maxLength > MAX_DP_WORK) {
       throw new RangeError(
-        `计数工作量过大（模式长度 ${m} × 窗口 ${windowSize}）` +
+        `计数工作量过大（模式长度 ${m} × 窗口 ${maxLength}）` +
           "，请缩小窗口或使用更短的模式",
       );
     }
@@ -515,44 +463,41 @@ export const createLibrary = (
         return zero;
       })(),
     ];
-    extendContainingSuffix(suffix, automaton, m, windowSize);
-    const counts = new Array<bigint>(windowSize + 1).fill(0n);
+    extendContainingSuffix(suffix, automaton, m, maxLength);
+    const counts = new Array<bigint>(maxLength + 1).fill(0n);
 
-    for (let length = 0; length <= windowSize; length++) {
+    for (let length = 0; length <= maxLength; length++) {
       counts[length] = suffix[length]![0]!;
     }
 
     return counts;
   };
 
-  const countBooksContaining = (
-    pattern: string,
-    windowSize: number = MAX_BOOK_LENGTH,
-  ): bigint => {
-    if (windowSize < 0) throw new RangeError("窗口大小不能为负数");
+  const countBooksContaining = (pattern: string, maxLength: number): bigint => {
+    assertValidWindow(maxLength);
 
     const indices = patternIndices(pattern);
     const m = indices.length;
 
-    if (m === 0) return offset(windowSize + 1);
+    if (m === 0) return offset(maxLength + 1);
 
-    if (m > windowSize) return 0n;
+    if (m > maxLength) return 0n;
 
     if (m === 1) {
-      const total = offset(windowSize + 1) - offset(1);
+      const total = offset(maxLength + 1) - offset(1);
       const other = size - 1;
       const sumOther =
         other === 0
           ? 0n
           : other === 1
-            ? BigInt(windowSize)
-            : (BigInt(other) ** BigInt(windowSize + 1) - BigInt(other)) /
+            ? BigInt(maxLength)
+            : (BigInt(other) ** BigInt(maxLength + 1) - BigInt(other)) /
               BigInt(other - 1);
 
       return total - sumOther;
     }
 
-    return countsByLength(pattern, windowSize).reduce(
+    return countsByLength(pattern, maxLength).reduce(
       (sum, count) => sum + count,
       0n,
     );
@@ -642,38 +587,58 @@ export const createLibrary = (
     return digits;
   };
 
+  const booksFrom = (start: bigint): Generator<BookItem> => {
+    const initialLength = bookNumberToLength(start);
+
+    return (function* () {
+      let number = start;
+      let length = initialLength;
+      let permutedDigits = digitsOfRank(number - offset(length), length);
+
+      for (;;) {
+        const text = permutedDigitsToRankDigits(length, permutedDigits)
+          .map((digit) => charset[digit])
+          .join("");
+
+        yield { bookNumber: number, text };
+        number++;
+
+        if (incrementDigits(permutedDigits)) {
+          length++;
+          permutedDigits = new Array<number>(length).fill(0);
+        }
+      }
+    })();
+  };
+
+  const allBooks = (maxLength?: number): Generator<BookItem> => {
+    if (maxLength !== undefined) assertValidWindow(maxLength);
+
+    const end = maxLength !== undefined ? offset(maxLength + 1) : undefined;
+
+    return (function* () {
+      for (const book of booksFrom(0n)) {
+        if (end !== undefined && book.bookNumber >= end) return;
+
+        yield book;
+      }
+    })();
+  };
+
   const booksContaining = (
     pattern: string,
-    options: EnumerationOptions = {},
+    maxLength?: number,
   ): Generator<BookItem> => {
-    const windowSize = options.maxLength ?? maxLength;
-
-    if (windowSize < 0) throw new RangeError("窗口大小不能为负数");
+    if (maxLength !== undefined) assertValidWindow(maxLength);
 
     const indices = patternIndices(pattern);
     const m = indices.length;
-    const upper = Math.min(windowSize, maxLength);
 
-    if (upper < m) return emptyGenerator<BookItem>();
-
-    if (m === 0) {
-      return (function* () {
-        let emitted = 0;
-        let skipped = 0;
-
-        for (const item of allBooks(upper)) {
-          if (skipped < (options.offset ?? 0)) {
-            skipped++;
-            continue;
-          }
-
-          yield item;
-          emitted++;
-
-          if (options.limit !== undefined && emitted >= options.limit) return;
-        }
-      })();
+    if (maxLength !== undefined && maxLength < m) {
+      return emptyGenerator<BookItem>();
     }
+
+    if (m === 0) return allBooks(maxLength);
 
     const automaton = buildKmpAutomaton(indices, size);
     const suffix: bigint[][] = [
@@ -690,109 +655,23 @@ export const createLibrary = (
         text: digits.map((digit) => charset[digit]).join(""),
       };
     };
-    const limit = options.limit;
-    const skip = options.offset ?? 0;
 
     return (function* () {
-      let emitted = 0;
-      let skipped = 0;
-
-      for (let length = m; length <= upper; length++) {
+      for (
+        let length = m;
+        maxLength === undefined || length <= maxLength;
+        length++
+      ) {
         extendContainingSuffix(suffix, automaton, m, length);
         const total = suffix[length]![0]!;
         const seed = containingSeed(indices, length);
 
         for (let index = 0n; index < total; index++) {
           const lexRank = permuteRange(index, total, seed);
-          const item = makeBook(
+
+          yield makeBook(
             unrankContaining(length, lexRank, automaton, m, suffix),
           );
-
-          if (skipped < skip) {
-            skipped++;
-            continue;
-          }
-
-          yield item;
-          emitted++;
-
-          if (limit !== undefined && emitted >= limit) return;
-        }
-      }
-    })();
-  };
-
-  const allBooks = (
-    windowSize: number,
-    options: EnumerationOptions = {},
-  ): Generator<BookItem> => {
-    if (windowSize < 0) throw new RangeError("窗口大小不能为负数");
-    if (windowSize > maxLength) {
-      throw new RangeError(`窗口大小不能超过图书馆最大长度 ${maxLength}`);
-    }
-
-    const end = offset(windowSize + 1);
-
-    return (function* () {
-      let emitted = 0;
-      let skipped = 0;
-
-      for (const book of booksFrom(0n)) {
-        if (book.bookNumber >= end) return;
-
-        if (skipped < (options.offset ?? 0)) {
-          skipped++;
-          continue;
-        }
-
-        yield book;
-        emitted++;
-
-        if (options.limit !== undefined && emitted >= options.limit) return;
-      }
-    })();
-  };
-
-  const booksFrom = (
-    value: bigint | string,
-    options: EnumerationOptions = {},
-  ): Generator<BookItem> => {
-    const start = asBigInt(value);
-    assertNonNegative(start);
-    const initialLength = bookNumberToLength(start);
-
-    const limit = options.limit;
-    const skip = options.offset ?? 0;
-
-    return (function* () {
-      let number = start;
-      let length = initialLength;
-      let permutedDigits = digitsOfRank(number - offset(length), length);
-      let emitted = 0;
-      let skipped = 0;
-
-      while (length <= maxLength) {
-        const text = permutedDigitsToRankDigits(length, permutedDigits)
-          .map((digit) => charset[digit])
-          .join("");
-
-        if (skipped < skip) {
-          skipped++;
-        } else {
-          yield { bookNumber: number, text };
-          emitted++;
-
-          if (limit !== undefined && emitted >= limit) return;
-        }
-
-        number++;
-
-        if (incrementDigits(permutedDigits)) {
-          length++;
-
-          if (length > maxLength) return;
-
-          permutedDigits = new Array<number>(length).fill(0);
         }
       }
     })();
@@ -801,10 +680,9 @@ export const createLibrary = (
   return {
     charset,
     size,
-    maxLength,
-    fingerprint: charsetFingerprint(charset, maxLength, PERMUTE_VERSION),
+    fingerprint: charsetFingerprint(charset),
     offset,
-    totalBooks: (windowSize) => offset(windowSize + 1),
+    totalBooks,
     textToBookNumber,
     bookNumberToText,
     bookNumberToLength,
@@ -828,21 +706,17 @@ export const standardLibrary = (): BabelLibrary => {
 };
 
 export type ArticleBabelSummary = {
-  length: number;
-  bookNumber: string;
+  bookNumber: bigint;
   location: BookLocation;
 };
 
 /** 计算一篇文章在标准化巴别图书馆中的恒定编号与书架坐标。 */
-export const articleBabelSummary = (
-  content: string,
-  library: BabelLibrary = standardLibrary(),
-): ArticleBabelSummary => {
+export const articleBabelSummary = (content: string): ArticleBabelSummary => {
+  const library = standardLibrary();
   const bookNumber = library.textToBookNumber(content);
 
   return {
-    length: Array.from(content).length,
-    bookNumber: bookNumber.toString(),
+    bookNumber,
     location: library.bookLocation(bookNumber),
   };
 };

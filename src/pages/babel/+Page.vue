@@ -54,10 +54,8 @@ const randomizeStart = () => {
 };
 
 const parseStartBookNumber = (): bigint => {
-  const hexagon = hexagonInput.value.trim();
-
   return library.bookNumberFromLocation({
-    hexagon,
+    hexagon: fromBase62(hexagonInput.value.trim()),
     wall: Number(wallInput.value),
     shelfOnWall: Number(shelfInput.value),
     volume: Number(volumeInput.value),
@@ -76,8 +74,7 @@ const startEnumeration = () => {
     const start = parseStartBookNumber();
     books.value = [];
     cards.value = [];
-    exhausted.value = false;
-    void loadPage(start, false, version);
+    void loadFromIterator(library.booksFrom(start), false, version);
   } catch (error) {
     if (version === activeVersion) {
       adjusterError.value =
@@ -93,7 +90,6 @@ const books = ref<BookItem[]>([]);
 const cards = ref<PostCardItem[]>([]);
 const loading = ref(false);
 const loadingMore = ref(false);
-const exhausted = ref(false);
 const browseError = ref<string>();
 const queryInput = ref("");
 let queryIterator: Generator<BookItem> | undefined;
@@ -109,27 +105,29 @@ const cardItem = (book: BookItem): PostCardItem => {
   };
 };
 
-const loadPage = async (from: bigint, append: boolean, version: number) => {
+const loadFromIterator = async (
+  iterator: Generator<BookItem>,
+  append: boolean,
+  version: number,
+) => {
   const busy = append ? loadingMore : loading;
   busy.value = true;
   browseError.value = undefined;
 
   try {
     if (!append) {
-      // 先让浏览器完成首帧绘制，书架列表再异步加载。
+      // 先让浏览器完成首帧绘制，书籍列表再异步加载。
       await new Promise((resolve) => setTimeout(resolve, 0));
+
+      if (version !== activeVersion) return;
     }
 
     const collected: BookItem[] = [];
-    const iterator = library.booksFrom(from);
 
     for (let i = 0; i < PAGE_SIZE; i++) {
       const { value, done } = iterator.next();
 
-      if (done) {
-        exhausted.value = true;
-        break;
-      }
+      if (done) break;
 
       collected.push(value);
 
@@ -142,63 +140,7 @@ const loadPage = async (from: bigint, append: boolean, version: number) => {
 
     if (version !== activeVersion) return;
 
-    if (collected.length < PAGE_SIZE) exhausted.value = true;
-
     const nextCards = collected.map(cardItem);
-
-    if (version !== activeVersion) return;
-
-    if (append) {
-      books.value.push(...collected);
-      cards.value.push(...nextCards);
-    } else {
-      books.value = collected;
-      cards.value = nextCards;
-    }
-  } catch (error) {
-    if (version === activeVersion) {
-      browseError.value =
-        error instanceof Error ? error.message : String(error);
-    }
-  } finally {
-    if (version === activeVersion) busy.value = false;
-  }
-};
-
-const loadQueryPage = async (append: boolean, version: number) => {
-  if (!queryIterator) return;
-
-  const busy = append ? loadingMore : loading;
-  busy.value = true;
-  browseError.value = undefined;
-
-  try {
-    const collected: BookItem[] = [];
-
-    for (let i = 0; i < PAGE_SIZE; i++) {
-      const { value, done } = queryIterator.next();
-
-      if (done) {
-        exhausted.value = true;
-        break;
-      }
-
-      collected.push(value);
-
-      if (collected.length % 5 === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-
-        if (version !== activeVersion) return;
-      }
-    }
-
-    if (version !== activeVersion) return;
-
-    if (collected.length < PAGE_SIZE) exhausted.value = true;
-
-    const nextCards = collected.map(cardItem);
-
-    if (version !== activeVersion) return;
 
     if (append) {
       books.value.push(...collected);
@@ -223,6 +165,7 @@ const runQuery = () => {
   const pattern = queryInput.value;
   adjusterError.value = undefined;
   browseError.value = undefined;
+  queryIterator = undefined;
 
   if (pattern.length === 0) {
     browseError.value = "请输入要查询的子串";
@@ -232,23 +175,10 @@ const runQuery = () => {
   mode.value = "query";
   books.value = [];
   cards.value = [];
-  exhausted.value = false;
 
   try {
-    const patternLength = Array.from(pattern).length;
-
-    if (patternLength > library.maxLength) {
-      throw new RangeError(
-        `子串长度 ${patternLength} 超过图书馆最大长度 ${library.maxLength}`,
-      );
-    }
-
-    const windowSize = Math.min(library.maxLength, patternLength + 20);
-
-    queryIterator = library.booksContaining(pattern, {
-      maxLength: windowSize,
-    });
-    void loadQueryPage(false, version);
+    queryIterator = library.booksContaining(pattern);
+    void loadFromIterator(queryIterator, false, version);
   } catch (error) {
     if (version === activeVersion) {
       browseError.value =
@@ -265,7 +195,7 @@ const loadMore = () => {
   if (mode.value === "query") {
     if (!queryIterator) return;
 
-    void loadQueryPage(true, activeVersion);
+    void loadFromIterator(queryIterator, true, activeVersion);
     return;
   }
 
@@ -273,7 +203,11 @@ const loadMore = () => {
 
   if (!last) return;
 
-  void loadPage(last.bookNumber + 1n, true, activeVersion);
+  void loadFromIterator(
+    library.booksFrom(last.bookNumber + 1n),
+    true,
+    activeVersion,
+  );
 };
 
 const onSubmitShelf = () => {
@@ -334,21 +268,11 @@ const currentBookMeta = computed(() => {
   return currentBook.value ? "? 年 ? 月 ? 日" : "";
 });
 
-const currentShelfLabel = computed(() => {
-  if (!currentBook.value) return "";
-
-  const location = library.bookLocation(currentBook.value.bookNumber);
-
-  return formatBookLocation(
-    {
-      hexagon: toBase62(location.hexagon),
-      wall: location.wall,
-      shelfOnWall: location.shelfOnWall,
-      volume: location.volume,
-    },
-    { truncateHexagon: true },
-  );
-});
+const currentShelfLabel = computed(() =>
+  currentBook.value
+    ? formatBookLocation(library.bookLocation(currentBook.value.bookNumber))
+    : "",
+);
 
 const currentModifiedAt = computed(() =>
   currentBook.value ? "修改于 ? 年 ? 月 ? 日" : undefined,
@@ -597,19 +521,15 @@ onBeforeUnmount(() => {
         <p v-if="browseError" class="text-xs text-red-600">
           {{ browseError }}
         </p>
-        <div class="flex justify-center pt-2">
+        <div v-if="books.length > 0" class="flex justify-center pt-2">
           <button
-            v-if="!exhausted"
             type="button"
             class="border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover)"
             :disabled="loadingMore"
             @click="loadMore"
           >
-            {{ loadingMore ? "探索中..." : `探索更多` }}
+            {{ loadingMore ? "探索中..." : "探索更多" }}
           </button>
-          <p v-else class="text-xs text-(--page-fg-muted)">
-            已到尽头，共找到了 {{ books.length }} 本书
-          </p>
         </div>
       </template>
     </article>

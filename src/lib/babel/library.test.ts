@@ -11,9 +11,9 @@ import {
   charsetFingerprint,
   standardCharset,
 } from "./charset";
-import { BASE_CHARSET, BOOKS_PER_HEXAGON, MAX_BOOK_LENGTH } from "./config";
+import { BASE_CHARSET, BOOKS_PER_HEXAGON } from "./config";
+import { formatBookLocation } from "./display";
 import { articleBabelSummary, createLibrary, standardLibrary } from "./library";
-import { PERMUTE_VERSION } from "./permute";
 
 const readBlogTexts = async (): Promise<string[]> => {
   const entries = await readdir(BLOGS_DIR, { withFileTypes: true });
@@ -102,19 +102,12 @@ test("标准字符集：原版字符在前，其余按码点严格升序且去�
   expect(charset).not.toContain("\uE000");
 });
 
-test("字符集指纹稳定且随字符集和参数变化", () => {
-  const fingerprint = charsetFingerprint(["a", "b"], 10);
+test("字符集指纹稳定且随字符集变化", () => {
+  const fingerprint = charsetFingerprint(["a", "b"]);
 
-  expect(fingerprint).toBe(charsetFingerprint(["a", "b"], 10));
-  expect(fingerprint).not.toBe(charsetFingerprint(["b", "a"], 10));
-  expect(fingerprint).not.toBe(charsetFingerprint(["a", "b"], 11));
-
-  const library = createLibrary(["a", "b"], { maxLength: 4 });
-
-  expect(library.fingerprint).toBe(
-    charsetFingerprint(["a", "b"], 4, PERMUTE_VERSION),
-  );
-  expect(() => createLibrary(["a"], { maxLength: -1 })).toThrow(/非负整数/);
+  expect(fingerprint).toBe(charsetFingerprint(["a", "b"]));
+  expect(fingerprint).not.toBe(charsetFingerprint(["b", "a"]));
+  expect(createLibrary(["a", "b"]).fingerprint).toBe(fingerprint);
 });
 
 test("非法字符集被拒绝", () => {
@@ -127,7 +120,7 @@ test("非法字符集被拒绝", () => {
 });
 
 test("二元字符集的编号规则（同长度内为可逆置换）", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 10 });
+  const library = createLibrary(["a", "b"]);
 
   expect(library.textToBookNumber("")).toBe(0n);
   expect(library.textToBookNumber("a")).toBe(1n);
@@ -142,7 +135,7 @@ test("二元字符集的编号规则（同长度内为可逆置换）", () => {
 });
 
 test("Unicode 字符集的编解码往返", () => {
-  const library = createLibrary(["a", "中", "😀"], { maxLength: 20 });
+  const library = createLibrary(["a", "中", "😀"]);
   const texts = ["", "a", "中", "😀", "a中😀", "😀中a中", "中中中"];
 
   for (const text of texts) {
@@ -180,7 +173,7 @@ test("短编号长文比十进制短得多且可还原", async () => {
 });
 
 test("allBooks 按编号升序枚举窗口内的全部书", () => {
-  const library = createLibrary(["a", "b", "c"], { maxLength: 10 });
+  const library = createLibrary(["a", "b", "c"]);
   const books = [...library.allBooks(3)];
 
   expect(books).toHaveLength(40);
@@ -197,10 +190,10 @@ test("allBooks 按编号升序枚举窗口内的全部书", () => {
   expect(firstLengths).toEqual([0, 1, 1, 1, 2]);
 });
 
-test("allBooks 支持 offset 与 limit", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 10 });
+test("allBooks 可结合原生迭代器分页", () => {
+  const library = createLibrary(["a", "b"]);
   const all = [...library.allBooks(3)];
-  const windowed = [...library.allBooks(3, { offset: 5, limit: 7 })];
+  const windowed = [...library.allBooks().drop(5).take(7)];
 
   expect(windowed.map((book) => book.bookNumber)).toEqual(
     all.slice(5, 12).map((book) => book.bookNumber),
@@ -208,7 +201,7 @@ test("allBooks 支持 offset 与 limit", () => {
 });
 
 test("一元字符集（size=1）的退化情况", () => {
-  const library = createLibrary(["a"], { maxLength: 10 });
+  const library = createLibrary(["a"]);
 
   expect(library.offset(3)).toBe(3n);
   expect(library.textToBookNumber("aaa")).toBe(3n);
@@ -218,9 +211,9 @@ test("一元字符集（size=1）的退化情况", () => {
 });
 
 test("置换后：每个长度区间首本书保持首字符重复，连号书互不相同", () => {
-  const library = createLibrary(["a", "b", "c"], { maxLength: 4 });
+  const library = createLibrary(["a", "b", "c"]);
   const start = library.offset(3);
-  const books = [...library.booksFrom(start, { limit: 12 })];
+  const books = [...library.booksFrom(start).take(12)];
   const texts = books.map((book) => book.text);
 
   expect(books.map((book) => book.bookNumber)).toEqual(
@@ -267,7 +260,7 @@ test("图书位置：房间/墙/书架/卷", () => {
 });
 
 test("书架号与图书编号互转", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 10 });
+  const library = createLibrary(["a", "b"]);
 
   for (let number = 0n; number < 20n; number++) {
     expect(library.bookNumberFromLocation(library.bookLocation(number))).toBe(
@@ -288,7 +281,7 @@ test("书架号与图书编号互转", () => {
 
   expect(
     library.bookNumberFromLocation({
-      hexagon: "10",
+      hexagon: fromBase62("10"),
       wall: 0,
       shelfOnWall: 0,
       volume: 0,
@@ -321,10 +314,10 @@ test("书架号与图书编号互转", () => {
   ).toThrow(/卷必须在/);
 });
 
-test("booksFrom 从任意编号开始按升序枚举", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 4 });
+test("booksFrom 从任意编号开始按升序无限枚举", () => {
+  const library = createLibrary(["a", "b"]);
   const all = [...library.allBooks(4)];
-  const from = [...library.booksFrom(3n, { limit: 7 })];
+  const from = [...library.booksFrom(3n).take(7)];
 
   expect(from.map((book) => book.bookNumber)).toEqual(
     all.slice(3, 10).map((book) => book.bookNumber),
@@ -332,28 +325,11 @@ test("booksFrom 从任意编号开始按升序枚举", () => {
   expect(from.map((book) => book.text)).toEqual(
     all.slice(3, 10).map((book) => book.text),
   );
-});
-
-test("booksFrom 支持 offset 与 limit", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 4 });
-  const all = [...library.allBooks(4)];
-  const from = [...library.booksFrom(0n, { offset: 5, limit: 3 })];
-
-  expect(from.map((book) => book.bookNumber)).toEqual(
-    all.slice(5, 8).map((book) => book.bookNumber),
-  );
-});
-
-test("booksFrom 处理空书与图书馆尽头", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 3 });
-
-  expect(
-    [...library.booksFrom(0n, { limit: 3 })].map((book) => book.text),
-  ).toEqual(["", "a", "b"]);
-
-  const last = library.totalBooks(3) - 1n;
-  expect([...library.booksFrom(last, { limit: 5 })]).toHaveLength(1);
-  expect(() => library.booksFrom(last + 1n)).toThrow(/超出图书馆范围/);
+  expect([...library.booksFrom(0n).take(3)].map((book) => book.text)).toEqual([
+    "",
+    "a",
+    "b",
+  ]);
 });
 
 test("文本位置：页码/行号/列号", () => {
@@ -367,7 +343,7 @@ test("文本位置：页码/行号/列号", () => {
 
 test("包含计数与穷举一致（含重叠模式）", () => {
   const charset = ["a", "b", "c"];
-  const library = createLibrary(charset, { maxLength: 10 });
+  const library = createLibrary(charset);
   const texts = allTextsUpTo(charset, 4);
 
   for (const pattern of ["ab", "aa", "b", "abc"]) {
@@ -383,7 +359,7 @@ test("包含计数与穷举一致（含重叠模式）", () => {
 });
 
 test("单字符模式使用闭式公式且结果正确", () => {
-  const library = createLibrary(["a", "b", "c"], { maxLength: 10 });
+  const library = createLibrary(["a", "b", "c"]);
   const window = 5;
   const expected = Array.from({ length: window }, (_, i) => {
     const length = i + 1;
@@ -393,15 +369,15 @@ test("单字符模式使用闭式公式且结果正确", () => {
   expect(library.countBooksContaining("a", window)).toBe(expected);
 });
 
-test("booksContaining 惰性枚举恰好覆盖全部包含书且不重复", () => {
+test("booksContaining 惰性枚举恰好覆盖窗口内全部包含书且不重复", () => {
   const charset = ["a", "b"];
-  const library = createLibrary(charset, { maxLength: 10 });
+  const library = createLibrary(charset);
   const window = 3;
   const texts = allTextsUpTo(charset, window);
 
   for (const pattern of ["a", "aa"]) {
     const expected = texts.filter((text) => text.includes(pattern));
-    const books = [...library.booksContaining(pattern, { maxLength: window })];
+    const books = [...library.booksContaining(pattern, window)];
 
     expect(books.map((book) => book.text).sort()).toEqual(
       expected.slice().sort(),
@@ -415,39 +391,30 @@ test("booksContaining 惰性枚举恰好覆盖全部包含书且不重复", () =
   }
 });
 
-test("booksContaining 支持 limit 与 offset", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 10 });
-  const all = [...library.booksContaining("a", { maxLength: 4 })];
-  const windowed = [
-    ...library.booksContaining("a", { maxLength: 4, offset: 2, limit: 3 }),
-  ];
+test("booksContaining 第一本为最短纯子串书且支持无限枚举", () => {
+  const library = createLibrary([" ", "a", "b"]);
+
+  expect([...library.booksContaining("a").take(1)][0]?.text).toBe("a");
+  expect([...library.booksContaining("ab").take(1)][0]?.text).toBe("ab");
+
+  const all = [...library.booksContaining("a", 4)];
+  const windowed = [...library.booksContaining("a").drop(2).take(3)];
 
   expect(windowed.map((book) => book.bookNumber)).toEqual(
     all.slice(2, 5).map((book) => book.bookNumber),
   );
 });
 
-test("booksContaining 第一本为最短纯子串书", () => {
-  const library = createLibrary([" ", "a", "b"], { maxLength: 4 });
-
-  expect(
-    [...library.booksContaining("a", { maxLength: 4, limit: 1 })][0]?.text,
-  ).toBe("a");
-  expect(
-    [...library.booksContaining("ab", { maxLength: 4, limit: 1 })][0]?.text,
-  ).toBe("ab");
-});
-
 test("booksContaining 同长度伪随机、确定且完整不重复", () => {
-  const library = createLibrary(["a", "b", "c"], { maxLength: 10 });
-  const first = [...library.booksContaining("ab", { maxLength: 3, limit: 4 })];
-  const second = [...library.booksContaining("ab", { maxLength: 3, limit: 4 })];
+  const library = createLibrary(["a", "b", "c"]);
+  const first = [...library.booksContaining("ab").take(4)];
+  const second = [...library.booksContaining("ab").take(4)];
 
   expect(first).toEqual(second);
   expect(first[0]?.text).toBe("ab");
   expect(first.every((book) => book.text.includes("ab"))).toBe(true);
 
-  const all = [...library.booksContaining("ab", { maxLength: 3 })];
+  const all = [...library.booksContaining("ab", 3)];
 
   expect(all).toHaveLength(7);
   expect(new Set(all.map((book) => book.bookNumber.toString())).size).toBe(
@@ -455,32 +422,25 @@ test("booksContaining 同长度伪随机、确定且完整不重复", () => {
   );
 });
 
-test("空模式等价于枚举窗口内全部书", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 10 });
+test("空模式等价于枚举馆内全部书", () => {
+  const library = createLibrary(["a", "b"]);
 
   expect(library.countBooksContaining("", 3)).toBe(library.totalBooks(3));
-  expect([...library.booksContaining("", { maxLength: 3 })]).toEqual([
-    ...library.allBooks(3),
-  ]);
+  expect([...library.booksContaining("", 3)]).toEqual([...library.allBooks(3)]);
 });
 
-test("越界输入被拒绝", () => {
-  const library = createLibrary(["a", "b"], { maxLength: 3 });
+test("非法输入被拒绝", () => {
+  const library = createLibrary(["a", "b"]);
 
   expect(() => library.textToBookNumber("中")).toThrow(/不在图书馆字符集/);
-  expect(() => library.textToBookNumber("aaaa")).toThrow(/超过图书馆最大长度/);
   expect(() => library.bookNumberToText(-1n)).toThrow(/不能为负数/);
-  expect(() => library.bookNumberToText("1a")).toThrow(/非负整数/);
-  expect(() => library.bookNumberToText(library.totalBooks(3))).toThrow(
-    /超出图书馆范围/,
-  );
-  expect(() => library.booksContaining("z", { maxLength: 3 })).toThrow(
-    /不在图书馆字符集/,
-  );
+  expect(() => library.booksFrom(-1n)).toThrow(/不能为负数/);
+  expect(() => library.booksContaining("z")).toThrow(/不在图书馆字符集/);
+  expect(() => library.totalBooks(-1)).toThrow(/非负整数/);
 });
 
 test("按长度统计与 DP 工作量上限", () => {
-  const library = createLibrary(["a", "b", "c"], { maxLength: 10 });
+  const library = createLibrary(["a", "b", "c"]);
 
   expect(() => library.countsByLength("ab", 5_001)).toThrow(
     /仅支持不超过 5000/,
@@ -490,20 +450,24 @@ test("按长度统计与 DP 工作量上限", () => {
 
 test("标准图书馆：稀疏 KMP 支持大字符集子串检索与编解码往返", () => {
   const library = standardLibrary();
-  const counts = library.countsByLength("莎士比亚", 5);
+  const pattern = "莎士比亚与猴子打字机";
+  const patternLength = Array.from(pattern).length;
+  const counts = library.countsByLength(pattern, patternLength + 1);
 
-  expect(counts).toEqual([0n, 0n, 0n, 0n, 1n, BigInt(2 * library.size)]);
+  expect(counts).toEqual([
+    ...new Array<bigint>(patternLength).fill(0n),
+    1n,
+    BigInt(2 * library.size),
+  ]);
 
-  const books = [
-    ...library.booksContaining("莎士比亚", { maxLength: 8, limit: 20 }),
-  ];
+  const books = [...library.booksContaining(pattern).take(20)];
 
   expect(books).toHaveLength(20);
-  expect(books[0]?.text).toBe("莎士比亚");
+  expect(books[0]?.text).toBe(pattern);
   expect(new Set(books.map((book) => book.bookNumber)).size).toBe(20);
 
   for (const book of books) {
-    expect(book.text).toContain("莎士比亚");
+    expect(book.text).toContain(pattern);
     expect(library.bookNumberToText(book.bookNumber)).toBe(book.text);
   }
 });
@@ -517,10 +481,9 @@ test("真实文章：在标准图书馆中的编号与位置均可无损往返",
   for (const text of texts) {
     const summary = articleBabelSummary(text);
 
-    expect(summary.length).toBe(Array.from(text).length);
-    expect(summary.length).toBeLessThanOrEqual(MAX_BOOK_LENGTH);
-    expect(summary.bookNumber).toMatch(/^\d+$/);
-    expect(library.bookNumberToText(BigInt(summary.bookNumber))).toBe(text);
-    expect(typeof summary.location.hexagon).toBe("bigint");
+    expect(library.bookNumberToText(summary.bookNumber)).toBe(text);
+    expect(formatBookLocation(summary.location)).toMatch(
+      /^[0-9A-Za-z.]+-w[1-4]-s[1-5]-v([1-9]|[12]\d|3[0-2])$/,
+    );
   }
 });

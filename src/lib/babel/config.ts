@@ -1,14 +1,8 @@
 /**
- * 《巴别图书馆》原版的生成规则。
- *
- * 故事中每本书固定为 410 页 × 每页 40 行 × 每行 80 个符号，
- * 因此原版书籍的最大长度为 1_312_000 个字符。
+ * 《巴别图书馆》原版的版式参数：每页 40 行 × 每行 80 个符号。
  */
-export const BORGES_PAGES_PER_BOOK = 410;
 export const BORGES_LINES_PER_PAGE = 40;
 export const BORGES_CHARS_PER_LINE = 80;
-export const MAX_BOOK_LENGTH =
-  BORGES_PAGES_PER_BOOK * BORGES_LINES_PER_PAGE * BORGES_CHARS_PER_LINE;
 
 /**
  * 原版字符集。

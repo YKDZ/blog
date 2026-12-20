@@ -1,56 +1,28 @@
 import { expect, test } from "vitest";
 
-import { bookNumberCodeFromLocation, formatBookLocation } from "./display";
+import { fromBase62 } from "./base62";
+import { formatBookLocation } from "./display";
 
-test("书架号默认完整显示", () => {
+test("房间较短时完整显示 base62 书架号", () => {
   expect(
     formatBookLocation({
-      hexagon: "1234567890123",
+      hexagon: fromBase62("12345678"),
       wall: 1,
       shelfOnWall: 2,
       volume: 3,
     }),
-  ).toBe("1234567890123-w2-s3-v4");
+  ).toBe("12345678-w2-s3-v4");
 });
 
-test("书架号可只显示房间前 4 位与后 4 位", () => {
-  const long = "123456789012345678901234567890";
+test("超长 base62 房间号按前 4 位与后 4 位省略显示", () => {
+  const long = fromBase62("aBcDeFgHiJkLmNoPqRsTuVwXyZ123456");
 
   expect(
-    formatBookLocation(
-      { hexagon: long, wall: 0, shelfOnWall: 0, volume: 0 },
-      { truncateHexagon: true },
-    ),
-  ).toBe("1234...7890-w1-s1-v1");
-});
-
-test("房间较短时不截断", () => {
-  expect(
-    formatBookLocation(
-      { hexagon: "12345678", wall: 0, shelfOnWall: 0, volume: 0 },
-      { truncateHexagon: true },
-    ),
-  ).toBe("12345678-w1-s1-v1");
-});
-
-test("base62 房间号同样按前后省略显示", () => {
-  const long = "0aBcDeFgHiJkLmNoPqRsTuVwXyZ123456";
-
-  expect(
-    formatBookLocation(
-      { hexagon: long, wall: 0, shelfOnWall: 0, volume: 0 },
-      { truncateHexagon: true },
-    ),
-  ).toBe("0aBc...3456-w1-s1-v1");
-});
-
-test("书架号可换算为 base62 图书编号", () => {
-  expect(
-    bookNumberCodeFromLocation({
-      hexagon: "10",
-      wall: 1,
-      shelfOnWall: 2,
-      volume: 3,
+    formatBookLocation({
+      hexagon: long,
+      wall: 0,
+      shelfOnWall: 0,
+      volume: 0,
     }),
-  ).toBe("ANf");
+  ).toBe("aBcD...3456-w1-s1-v1");
 });

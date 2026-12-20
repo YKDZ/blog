@@ -5,6 +5,7 @@
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
+    "lib": ["ES2025", "DOM", "DOM.Iterable"],
     "module": "esnext",
     "moduleResolution": "bundler",
     "noFallthroughCasesInSwitch": true,
@@ -13,7 +14,7 @@
     "paths": {
       "@/*": ["./src/*"]
     },
-    "target": "es2024",
+    "target": "es2025",
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["node"],
     "verbatimModuleSyntax": true
