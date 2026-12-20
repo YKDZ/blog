@@ -94,6 +94,18 @@ const browseError = ref<string>();
 const queryInput = ref("");
 let queryIterator: Generator<BookItem> | undefined;
 
+const queryHeadingLabel = computed(() => {
+  const compact = queryInput.value.replace(/\s+/g, " ").trim();
+
+  if (!compact) return "指定空白";
+
+  const chars = Array.from(compact);
+
+  if (chars.length <= 24) return `“${compact}”`;
+
+  return `“${chars.slice(0, 24).join("")}...”`;
+});
+
 const cardItem = (book: BookItem): PostCardItem => {
   const metadata = bookMetadata(book.text);
 
@@ -162,7 +174,7 @@ const loadFromIterator = async (
 const runQuery = () => {
   const version = ++activeVersion;
   lastHandledSignature = currentInputSignature();
-  const pattern = queryInput.value;
+  const pattern = queryInput.value.replace(/\r\n?/g, "\n");
   adjusterError.value = undefined;
   browseError.value = undefined;
   queryIterator = undefined;
@@ -234,7 +246,7 @@ watchDebounced(
       volume !== oldVolume;
     const queryChanged = query !== oldQuery;
 
-    if (query.trim().length > 0) {
+    if (query.length > 0) {
       if (queryChanged) runQuery();
     } else if (queryChanged || locationChanged) {
       startEnumeration();
@@ -482,31 +494,34 @@ onBeforeUnmount(() => {
         toolname="search_babel_books"
         tooldescription="在巴别图书馆中检索包含指定文本子串的馆藏书籍列表。"
         toolautosubmit
-        class="flex items-center gap-3"
         @submit.prevent="onSubmitQuery"
       >
-        <input
+        <textarea
           v-model="queryInput"
           name="query"
-          type="text"
+          rows="3"
           required
           aria-label="要查询的书籍内容"
-          toolparamdescription="要在巴别图书馆书籍正文中查找的文本子串。"
-          class="min-w-0 flex-1 border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+          toolparamdescription="要在巴别图书馆书籍正文中查找的文本子串（可包含换行）。"
+          class="block w-full resize-y border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
           placeholder="输入要查询的书籍内容"
-        />
-        <button
-          type="submit"
-          class="shrink-0 border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover)"
-        >
-          检索
-        </button>
+          @keydown.ctrl.enter.exact.prevent="onSubmitQuery"
+          @keydown.meta.enter.exact.prevent="onSubmitQuery"
+        ></textarea>
+        <div class="mt-4 flex items-center gap-3">
+          <button
+            type="submit"
+            class="border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover)"
+          >
+            检索
+          </button>
+        </div>
       </form>
     </article>
 
     <article class="space-y-4">
       <h2 class="text-lg font-semibold">
-        {{ mode === "query" ? `包含 “${queryInput}” 的书` : "书架上的书" }}
+        {{ mode === "query" ? `包含 ${queryHeadingLabel} 的书` : "书架上的书" }}
       </h2>
       <p v-if="loading" class="text-sm text-(--page-fg-muted)">探索中...</p>
       <template v-else>

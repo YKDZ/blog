@@ -470,6 +470,16 @@ test("标准图书馆：稀疏 KMP 支持大字符集子串检索与编解码往
     expect(book.text).toContain(pattern);
     expect(library.bookNumberToText(book.bookNumber)).toBe(book.text);
   }
+
+  const multilinePattern = `# ${pattern}\n\n第一段正文`;
+  const [firstMultiline] = [
+    ...library.booksContaining(multilinePattern).take(1),
+  ];
+
+  expect(firstMultiline?.text).toBe(multilinePattern);
+  expect(library.bookNumberToText(firstMultiline!.bookNumber)).toBe(
+    multilinePattern,
+  );
 });
 
 test("真实文章：在标准图书馆中的编号与位置均可无损往返", async () => {
