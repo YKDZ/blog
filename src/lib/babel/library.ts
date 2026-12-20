@@ -394,8 +394,10 @@ export const createLibrary = (
   };
 
   /**
-   * 逐步扩展“从各 KMP 状态出发、剩余 step 个字符里出现模式”的后缀计数。
-   * 利用稀疏 KMP：不在模式串中的 (size - u) 个字符全部回到状态 0。
+   * 逐步扩展“从各 KMP 状态出发、剩余 stepNum 个字符里出现模式”的后缀计数。
+   * - 当 state + stepNum < m 时不可能到达状态 m，计数恒为 0n；
+   * - 当 state + stepNum === m 时只有唯一路径补齐剩余后缀，计数恒为 1n；
+   * - 其余状态仅遍历该状态的非零转移边，其余字符统一回状态 0。
    */
   const extendContainingSuffix = (
     suffix: bigint[][],
@@ -403,20 +405,34 @@ export const createLibrary = (
     patternLength: number,
     maxStep: number,
   ): void => {
-    const u = automaton.activeChars.length;
-    const nonActiveCount = BigInt(size - u);
+    const { rowOffsets, transNext } = automaton;
 
     while (suffix.length <= maxStep) {
-      const prev = suffix[suffix.length - 1]!;
+      const stepNum = suffix.length;
+      const prev = suffix[stepNum - 1]!;
       const step = new Array<bigint>(patternLength + 1).fill(0n);
       step[patternLength] = prev[patternLength]! * radix;
 
-      for (let state = 0; state < patternLength; state++) {
-        let sum = nonActiveCount * prev[0]!;
-        const row = state * u;
+      const minState = Math.max(0, patternLength - stepNum);
+      let firstLoopState = minState;
 
-        for (let k = 0; k < u; k++) {
-          sum += prev[automaton.activeDelta[row + k]!]!;
+      if (stepNum <= patternLength) {
+        step[minState] = 1n;
+        firstLoopState = minState + 1;
+      }
+
+      const prevZero = prev[0]!;
+
+      for (let state = firstLoopState; state < patternLength; state++) {
+        const startEdge = rowOffsets[state]!;
+        const endEdge = rowOffsets[state + 1]!;
+        let sum =
+          prevZero === 0n
+            ? 0n
+            : BigInt(size - (endEdge - startEdge)) * prevZero;
+
+        for (let e = startEdge; e < endEdge; e++) {
+          sum += prev[transNext[e]!]!;
         }
 
         step[state] = sum;
@@ -524,56 +540,62 @@ export const createLibrary = (
     suffix: bigint[][],
   ): number[] => {
     const digits = new Array<number>(length);
-    const { activeChars, activeDelta } = automaton;
-    const u = activeChars.length;
+    const { rowOffsets, transChars, transNext } = automaton;
     let state = 0;
 
     for (let pos = 0; pos < length; pos++) {
       const remaining = length - pos - 1;
-      const defaultNext = state === patternLength ? patternLength : 0;
-      const defaultBlock = suffix[remaining]![defaultNext]!;
-      const row = state * u;
+
+      if (state === patternLength) {
+        const block = suffix[remaining]![patternLength]!;
+        digits[pos] = Number(rank / block);
+        rank %= block;
+        continue;
+      }
+
+      const defaultBlock = suffix[remaining]![0]!;
+      const startEdge = rowOffsets[state]!;
+      const endEdge = rowOffsets[state + 1]!;
       let cursor = 0;
       let chosen = -1;
 
-      for (let k = 0; k < u; k++) {
-        const activeChar = activeChars[k]!;
-        const gapLen = activeChar - cursor;
+      for (let e = startEdge; e < endEdge; e++) {
+        const edgeChar = transChars[e]!;
+        const gapLen = edgeChar - cursor;
 
-        if (gapLen > 0) {
+        if (gapLen > 0 && defaultBlock > 0n) {
           const gapTotal = BigInt(gapLen) * defaultBlock;
 
           if (rank < gapTotal) {
             chosen = cursor + Number(rank / defaultBlock);
             rank %= defaultBlock;
-            state = defaultNext;
+            state = 0;
             break;
           }
 
           rank -= gapTotal;
         }
 
-        const next =
-          state === patternLength ? patternLength : activeDelta[row + k]!;
+        const next = transNext[e]!;
         const block = suffix[remaining]![next]!;
 
         if (rank < block) {
-          chosen = activeChar;
+          chosen = edgeChar;
           state = next;
           break;
         }
 
         rank -= block;
-        cursor = activeChar + 1;
+        cursor = edgeChar + 1;
       }
 
-      if (chosen === -1 && cursor < size) {
+      if (chosen === -1 && cursor < size && defaultBlock > 0n) {
         const gapTotal = BigInt(size - cursor) * defaultBlock;
 
         if (rank < gapTotal) {
           chosen = cursor + Number(rank / defaultBlock);
           rank %= defaultBlock;
-          state = defaultNext;
+          state = 0;
         }
       }
 
@@ -657,8 +679,10 @@ export const createLibrary = (
     };
 
     return (function* () {
+      yield makeBook(indices);
+
       for (
-        let length = m;
+        let length = m + 1;
         maxLength === undefined || length <= maxLength;
         length++
       ) {
@@ -710,10 +734,33 @@ export type ArticleBabelSummary = {
   location: BookLocation;
 };
 
+/**
+ * 将正式博客 Markdown 文件内容归一化为巴别图书馆馆藏文本：
+ * 统一换行符为 LF，并剥离 POSIX 文件末尾的单个换行终止符。
+ */
+export const normalizeBlogBabelText = (content: string): string => {
+  return content.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+};
+
+/** 计算馆藏文本的 128 位确定性指纹（前后端同构，用于零开销匹配已知正式博客）。 */
+export const babelTextFingerprint = (text: string): string => {
+  let h1 = 0xcbf29ce484222325n;
+  let h2 = 0x84222325cbf29ce4n;
+
+  for (let i = 0; i < text.length; i++) {
+    const code = BigInt(text.charCodeAt(i));
+    h1 = ((h1 ^ code) * 0x100000001b3n) & 0xffffffffffffffffn;
+    h2 = ((h2 + code + 1n) * 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn;
+    h2 ^= h2 >> 29n;
+  }
+
+  return `${h1.toString(16).padStart(16, "0")}${h2.toString(16).padStart(16, "0")}`;
+};
+
 /** 计算一篇文章在标准化巴别图书馆中的恒定编号与书架坐标。 */
 export const articleBabelSummary = (content: string): ArticleBabelSummary => {
   const library = standardLibrary();
-  const bookNumber = library.textToBookNumber(content);
+  const bookNumber = library.textToBookNumber(normalizeBlogBabelText(content));
 
   return {
     bookNumber,

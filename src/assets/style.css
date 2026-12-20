@@ -144,7 +144,7 @@
     margin-block: 1.8em;
   }
 
-  .prose pre.shiki {
+  .prose pre {
     background: #0d1117 !important;
     color: #e6edf3;
     border: 1px solid #30363d;
@@ -152,7 +152,7 @@
     overflow-x: auto;
   }
 
-  .prose pre.shiki code {
+  .prose pre code {
     display: block;
     min-width: max-content;
   }

@@ -62,12 +62,24 @@ const onSystemThemeChange = () => {
 };
 
 const openBabel = (event: MouseEvent) => {
-  // Vike 会把同 pathname 的链接当作同页导航，可能不清除 hash；
-  // 这里直接替换为无 hash 的 URL，再手动触发 hashchange 回到书架界面。
-  if (window.location.pathname === "/babel/" && window.location.hash) {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+
+  // 在图书馆阅读页点击顶栏图标时直接清除 ?book= 与 hash，回到书架/检索列表。
+  if (
+    window.location.pathname === "/babel/" &&
+    (window.location.search || window.location.hash)
+  ) {
     event.preventDefault();
     history.pushState(null, "", "/babel/");
-    window.dispatchEvent(new Event("hashchange"));
+    window.dispatchEvent(new CustomEvent("babel:navigate"));
   }
 };
 

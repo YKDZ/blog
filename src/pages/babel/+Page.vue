@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { watchDebounced } from "@vueuse/core";
+import { useData } from "vike-vue/useData";
+import { navigate } from "vike/client/router";
 import {
   computed,
   markRaw,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -15,16 +18,34 @@ import BlogArticleHeader from "@/components/BlogArticleHeader.vue";
 import BlogListItem from "@/components/BlogListItem.vue";
 import { fromBase62, toBase62 } from "@/lib/babel/base62";
 import { formatBookLocation } from "@/lib/babel/display";
-import { standardLibrary, type BookItem } from "@/lib/babel/library";
-import { bookMetadata, type PostCardItem } from "@/lib/post";
+import {
+  babelTextFingerprint,
+  standardLibrary,
+  type BookItem,
+} from "@/lib/babel/library";
+import { bookMetadata, formatBlogDate, type PostCardItem } from "@/lib/post";
 import { bookTitle } from "@/lib/title";
 
 import { headingIdFromText } from "../blog/@slug/plugins/headingId";
+import type { Data, KnownBabelBlog } from "./+data.server";
 
+const { knownBlogs } = useData<Data>();
 const library = standardLibrary();
+
+const knownLengths = new Set(knownBlogs.map((item) => item.utf16Length));
+const knownBlogByKey = new Map(
+  knownBlogs.map((item) => [`${item.utf16Length}:${item.fingerprint}`, item]),
+);
+
+const matchKnownBlog = (text: string): KnownBabelBlog | undefined => {
+  if (!knownLengths.has(text.length)) return undefined;
+
+  return knownBlogByKey.get(`${text.length}:${babelTextFingerprint(text)}`);
+};
 
 const PAGE_SIZE = 20;
 const DEFAULT_BROWSE_LENGTH = 1000;
+const EMPTY_BOOK_TITLE = "（空白）";
 
 // 书架号的四个值
 const hexagonInput = ref("0");
@@ -94,26 +115,17 @@ const browseError = ref<string>();
 const queryInput = ref("");
 let queryIterator: Generator<BookItem> | undefined;
 
-const queryHeadingLabel = computed(() => {
-  const compact = queryInput.value.replace(/\s+/g, " ").trim();
-
-  if (!compact) return "指定空白";
-
-  const chars = Array.from(compact);
-
-  if (chars.length <= 24) return `“${compact}”`;
-
-  return `“${chars.slice(0, 24).join("")}...”`;
-});
-
 const cardItem = (book: BookItem): PostCardItem => {
   const metadata = bookMetadata(book.text);
+  const matchedBlog = matchKnownBlog(book.text);
 
   return {
-    title: metadata.title || "（空白）",
-    href: "#babel",
+    title: metadata.title || EMPTY_BOOK_TITLE,
+    href: matchedBlog
+      ? `/blog/${matchedBlog.slug}/`
+      : `/babel/?book=${toBase62(book.bookNumber)}`,
     description: metadata.description,
-    time: "? 年 ? 月 ? 日",
+    time: matchedBlog ? formatBlogDate(matchedBlog.time) : "? 年 ? 月 ? 日",
   };
 };
 
@@ -256,6 +268,20 @@ watchDebounced(
 );
 
 const onCardClick = (event: MouseEvent, book: BookItem) => {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+
+  if (matchKnownBlog(book.text)) {
+    return;
+  }
+
   event.preventDefault();
   openBook(book);
 };
@@ -263,7 +289,7 @@ const onCardClick = (event: MouseEvent, book: BookItem) => {
 // 阅读界面
 const view = ref<"browse" | "read">("browse");
 const currentBook = ref<BookItem>();
-const currentBookTitle = ref("（空书）");
+const currentBookTitle = ref(EMPTY_BOOK_TITLE);
 const rawMarkdownHref = ref<string>();
 const readerHtml = ref("");
 const readerRendering = ref(false);
@@ -297,6 +323,22 @@ const revokePreviousRawUrl = () => {
   previousRawUrl = undefined;
 };
 
+const scrollToCurrentHash = () => {
+  if (!window.location.hash) return;
+
+  let id = window.location.hash.slice(1);
+
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // 保留原始 hash
+  }
+
+  if (!id) return;
+
+  document.getElementById(id)?.scrollIntoView();
+};
+
 const showBook = async (book: BookItem) => {
   if (
     currentBook.value?.bookNumber === book.bookNumber &&
@@ -307,9 +349,9 @@ const showBook = async (book: BookItem) => {
 
   const version = ++readerVersion;
   currentBook.value = book;
-  currentBookTitle.value = bookTitle(book.text) || "（空书）";
+  currentBookTitle.value = bookTitle(book.text) || EMPTY_BOOK_TITLE;
   view.value = "read";
-  window.scrollTo(0, 0);
+  if (!window.location.hash) window.scrollTo(0, 0);
   readerHtml.value = "";
   readerError.value = undefined;
   readerRendering.value = true;
@@ -339,57 +381,106 @@ const showBook = async (book: BookItem) => {
 
     readerError.value = error instanceof Error ? error.message : String(error);
   } finally {
-    if (version === readerVersion) readerRendering.value = false;
+    if (version === readerVersion) {
+      readerRendering.value = false;
+      await nextTick();
+      scrollToCurrentHash();
+    }
   }
 };
 
 const openBook = (book: BookItem) => {
-  const code = toBase62(book.bookNumber);
-  const target = `#/book/${code}`;
+  const matchedBlog = matchKnownBlog(book.text);
 
-  if (window.location.hash === target) {
-    void showBook(book);
-  } else {
-    window.location.hash = `/book/${code}`;
-  }
-};
-
-const navigateFromHash = () => {
-  const match = /^#\/book\/([0-9A-Za-z]+)$/.exec(window.location.hash);
-
-  if (match) {
-    try {
-      const bookNumber = fromBase62(match[1]!);
-      const text = library.bookNumberToText(bookNumber);
-
-      void showBook({ bookNumber, text });
-    } catch {
-      readerVersion += 1;
-      readerRendering.value = false;
-      view.value = "browse";
-      startEnumeration();
-    }
-
+  if (matchedBlog) {
+    void navigate(`/blog/${matchedBlog.slug}/`);
     return;
   }
 
+  const code = toBase62(book.bookNumber);
+  const currentCode = new URLSearchParams(window.location.search).get("book");
+
+  if (window.location.pathname !== "/babel/" || currentCode !== code) {
+    history.pushState(null, "", `/babel/?book=${code}`);
+  }
+
+  void showBook(book);
+};
+
+const readBookCodeFromLocation = (): string | undefined => {
+  const params = new URLSearchParams(window.location.search);
+  const queryCode = params.get("book");
+
+  if (queryCode !== null) return queryCode;
+
+  const legacyMatch = /^#\/book\/([0-9A-Za-z]+)$/.exec(window.location.hash);
+
+  if (legacyMatch?.[1]) {
+    history.replaceState(null, "", `/babel/?book=${legacyMatch[1]}`);
+    return legacyMatch[1];
+  }
+
+  return undefined;
+};
+
+const returnToBrowse = () => {
   readerVersion += 1;
   readerRendering.value = false;
   view.value = "browse";
-  startEnumeration();
+
+  if (books.value.length === 0 && !loading.value) {
+    startEnumeration();
+  }
+};
+
+const navigateFromLocation = () => {
+  const code = readBookCodeFromLocation();
+
+  if (code === undefined) {
+    returnToBrowse();
+    return;
+  }
+
+  try {
+    const bookNumber = fromBase62(code);
+
+    if (currentBook.value?.bookNumber === bookNumber && view.value === "read") {
+      return;
+    }
+
+    const text = library.bookNumberToText(bookNumber);
+    const matchedBlog = matchKnownBlog(text);
+
+    if (matchedBlog) {
+      void navigate(`/blog/${matchedBlog.slug}/`, {
+        overwriteLastHistoryEntry: true,
+      });
+      return;
+    }
+
+    void showBook({ bookNumber, text });
+  } catch {
+    if (window.location.search) {
+      history.replaceState(null, "", "/babel/");
+    }
+
+    returnToBrowse();
+  }
 };
 
 onMounted(() => {
   randomizeStart();
-  window.addEventListener("hashchange", navigateFromHash);
-  navigateFromHash();
+  window.addEventListener("popstate", navigateFromLocation);
+  window.addEventListener("babel:navigate", navigateFromLocation);
+  navigateFromLocation();
 });
 
 onBeforeUnmount(() => {
   activeVersion += 1;
   readerVersion += 1;
   revokePreviousRawUrl();
-  window.removeEventListener("hashchange", navigateFromHash);
+  window.removeEventListener("popstate", navigateFromLocation);
+  window.removeEventListener("babel:navigate", navigateFromLocation);
 });
 </script>
 
@@ -520,9 +611,7 @@ onBeforeUnmount(() => {
     </article>
 
     <article class="space-y-4">
-      <h2 class="text-lg font-semibold">
-        {{ mode === "query" ? `包含 ${queryHeadingLabel} 的书` : "书架上的书" }}
-      </h2>
+      <h2 class="text-lg font-semibold">书架上的书</h2>
       <p v-if="loading" class="text-sm text-(--page-fg-muted)">探索中...</p>
       <template v-else>
         <div class="space-y-4">
@@ -550,34 +639,32 @@ onBeforeUnmount(() => {
     </article>
   </section>
 
-  <section v-else class="space-y-6">
-    <article class="md:pb-[50vh]">
-      <BlogArticleHeader
-        :title="currentBookTitle"
-        :title-id="currentTitleId"
-        :time-label="currentBookMeta"
-      />
-      <p v-if="readerRendering" class="text-sm text-(--page-fg-muted)">
-        渲染中...
-      </p>
-      <p v-else-if="readerError" class="text-xs text-red-600">
-        {{ readerError }}
-      </p>
-      <component
-        :is="readerComponent"
-        v-else
-        :current-slug="'babel'"
-        :current-title="currentBookTitle"
-        :html="readerHtml"
-      />
-      <BlogArticleFooter
-        v-if="currentBook"
-        :aria-title="currentBookTitle"
-        :markdown-href="rawMarkdownHref ?? ''"
-        :modified-at="currentModifiedAt"
-        :shelf-label="currentShelfLabel"
-        markdown-target="_blank"
-      />
-    </article>
-  </section>
+  <article v-else class="md:pb-[50vh]">
+    <BlogArticleHeader
+      :title="currentBookTitle"
+      :title-id="currentTitleId"
+      :time-label="currentBookMeta"
+    />
+    <p v-if="readerRendering" class="text-sm text-(--page-fg-muted)">
+      渲染中...
+    </p>
+    <p v-else-if="readerError" class="text-xs text-red-600">
+      {{ readerError }}
+    </p>
+    <component
+      :is="readerComponent"
+      v-else
+      :current-slug="'babel'"
+      :current-title="currentBookTitle"
+      :html="readerHtml"
+    />
+    <BlogArticleFooter
+      v-if="currentBook"
+      :aria-title="currentBookTitle"
+      :markdown-href="rawMarkdownHref ?? ''"
+      :modified-at="currentModifiedAt"
+      :shelf-label="currentShelfLabel"
+      markdown-target="_blank"
+    />
+  </article>
 </template>

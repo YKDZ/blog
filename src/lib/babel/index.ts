@@ -18,7 +18,9 @@ export {
 export { formatBookLocation } from "./display";
 export {
   articleBabelSummary,
+  babelTextFingerprint,
   createLibrary,
+  normalizeBlogBabelText,
   standardLibrary,
   type ArticleBabelSummary,
   type BabelLibrary,

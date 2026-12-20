@@ -13,7 +13,13 @@ import {
 } from "./charset";
 import { BASE_CHARSET, BOOKS_PER_HEXAGON } from "./config";
 import { formatBookLocation } from "./display";
-import { articleBabelSummary, createLibrary, standardLibrary } from "./library";
+import {
+  articleBabelSummary,
+  babelTextFingerprint,
+  createLibrary,
+  normalizeBlogBabelText,
+  standardLibrary,
+} from "./library";
 
 const readBlogTexts = async (): Promise<string[]> => {
   const entries = await readdir(BLOGS_DIR, { withFileTypes: true });
@@ -346,7 +352,7 @@ test("包含计数与穷举一致（含重叠模式）", () => {
   const library = createLibrary(charset);
   const texts = allTextsUpTo(charset, 4);
 
-  for (const pattern of ["ab", "aa", "b", "abc"]) {
+  for (const pattern of ["ab", "aa", "b", "abc", "aba", "abab", "aaa"]) {
     const brute = texts.filter((text) => text.includes(pattern)).length;
     const counted = library.countBooksContaining(pattern, 4);
     const summed = library
@@ -372,10 +378,10 @@ test("单字符模式使用闭式公式且结果正确", () => {
 test("booksContaining 惰性枚举恰好覆盖窗口内全部包含书且不重复", () => {
   const charset = ["a", "b"];
   const library = createLibrary(charset);
-  const window = 3;
+  const window = 4;
   const texts = allTextsUpTo(charset, window);
 
-  for (const pattern of ["a", "aa"]) {
+  for (const pattern of ["a", "aa", "aba", "abab", "aaa"]) {
     const expected = texts.filter((text) => text.includes(pattern));
     const books = [...library.booksContaining(pattern, window)];
 
@@ -482,18 +488,31 @@ test("标准图书馆：稀疏 KMP 支持大字符集子串检索与编解码往
   );
 });
 
-test("真实文章：在标准图书馆中的编号与位置均可无损往返", async () => {
+test("真实文章：在标准图书馆中的编号与浏览器复制检索完全一致", async () => {
   const texts = await readBlogTexts();
   const library = standardLibrary();
+  const fingerprints = new Set<string>();
 
   expect(texts.length).toBeGreaterThanOrEqual(4);
+  expect(articleBabelSummary("正文\r\n").bookNumber).toBe(
+    articleBabelSummary("正文").bookNumber,
+  );
+  expect(normalizeBlogBabelText("第一行\n\n").endsWith("\n")).toBe(true);
 
   for (const text of texts) {
+    const normalized = normalizeBlogBabelText(text);
     const summary = articleBabelSummary(text);
+    const [firstSearched] = [...library.booksContaining(normalized).take(1)];
+    const fingerprint = babelTextFingerprint(normalized);
 
-    expect(library.bookNumberToText(summary.bookNumber)).toBe(text);
+    expect(library.bookNumberToText(summary.bookNumber)).toBe(normalized);
+    expect(firstSearched?.bookNumber).toBe(summary.bookNumber);
+    expect(fingerprint).toMatch(/^[0-9a-f]{32}$/);
+    fingerprints.add(fingerprint);
     expect(formatBookLocation(summary.location)).toMatch(
       /^[0-9A-Za-z.]+-w[1-4]-s[1-5]-v([1-9]|[12]\d|3[0-2])$/,
     );
   }
+
+  expect(fingerprints.size).toBe(texts.length);
 });
