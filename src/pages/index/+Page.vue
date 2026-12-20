@@ -5,7 +5,7 @@ import { computed } from "vue";
 import BlogListItem from "@/components/BlogListItem.vue";
 import { formatBlogDate, type PostCardItem } from "@/lib/post";
 
-import type { BlogListItem as BlogListItemData } from "./blog/@slug/types";
+import type { BlogListItem as BlogListItemData } from "../blog/@slug/types";
 
 const { blogs } = useData<{ blogs: BlogListItemData[] }>();
 

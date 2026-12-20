@@ -1,8 +1,8 @@
 import type { PageContextServer } from "vike/types";
 
-import { articleBabelSummary, blogLibrary } from "../../../lib/babel/articles";
 import { toBase62 } from "../../../lib/babel/base62";
 import { formatBookLocation } from "../../../lib/babel/display";
+import { articleBabelSummary } from "../../../lib/babel/library";
 import { contentHtml, getBlog, publicBlogMetadata } from "./lib";
 import type { BlogPageData } from "./types";
 
@@ -12,8 +12,7 @@ export const data = async (ctx: PageContextServer): Promise<BlogPageData> => {
   if (!slug) throw new Error("No Slug Provided in routeParams");
 
   const blog = await getBlog(slug);
-  const library = await blogLibrary();
-  const summary = articleBabelSummary(library, blog.content);
+  const summary = articleBabelSummary(blog.content);
 
   return {
     blog: publicBlogMetadata(blog),

@@ -39,13 +39,3 @@ export const fromBase62 = (code: string): bigint => {
 
   return value;
 };
-
-export const randomBase62 = (length: number): string => {
-  let code = "";
-
-  for (let i = 0; i < length; i++) {
-    code += BASE62_ALPHABET[Math.floor(Math.random() * BASE62_ALPHABET.length)];
-  }
-
-  return code;
-};

@@ -10,7 +10,7 @@
 /** 置换轮数。 */
 export const PERMUTE_ROUNDS = 10;
 /** 指纹版本：编号规则（含置换参数）变更时递增。 */
-export const PERMUTE_VERSION = "babel-v2";
+export const PERMUTE_VERSION = "babel-v3";
 
 const MASK64 = (1n << 64n) - 1n;
 const GOLDEN = 0x9e3779b97f4a7c15n;

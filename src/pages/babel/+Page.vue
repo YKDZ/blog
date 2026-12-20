@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { watchDebounced } from "@vueuse/core";
-import { useData } from "vike-vue/useData";
 import {
   computed,
   markRaw,
@@ -14,22 +13,18 @@ import {
 import BlogArticleFooter from "@/components/BlogArticleFooter.vue";
 import BlogArticleHeader from "@/components/BlogArticleHeader.vue";
 import BlogListItem from "@/components/BlogListItem.vue";
-import { fromBase62, randomBase62, toBase62 } from "@/lib/babel/base62";
+import { fromBase62, toBase62 } from "@/lib/babel/base62";
 import { formatBookLocation } from "@/lib/babel/display";
-import { createLibrary, type BookItem } from "@/lib/babel/library";
+import { standardLibrary, type BookItem } from "@/lib/babel/library";
 import { bookMetadata, type PostCardItem } from "@/lib/post";
 import { bookTitle } from "@/lib/title";
 
 import { headingIdFromText } from "../blog/@slug/plugins/headingId";
-import type { Data } from "./+data.server";
 
-const data = useData<Data>();
-const library = createLibrary(data.charset, {
-  minLength: data.minLength,
-  maxLength: data.maxLength,
-});
+const library = standardLibrary();
 
 const PAGE_SIZE = 20;
+const DEFAULT_BROWSE_LENGTH = 1000;
 
 // 书架号的四个值
 const hexagonInput = ref("0");
@@ -45,15 +40,16 @@ const currentInputSignature = () =>
   `${hexagonInput.value}|${wallInput.value}|${shelfInput.value}|${volumeInput.value}|${queryInput.value}`;
 
 const randomizeStart = () => {
-  const hexagon = randomBase62(8);
-  const wall = Math.floor(Math.random() * 4);
-  const shelf = Math.floor(Math.random() * 5);
-  const volume = Math.floor(Math.random() * 32);
+  const randomText = Array.from(
+    { length: DEFAULT_BROWSE_LENGTH },
+    () => library.charset[Math.floor(Math.random() * library.size)]!,
+  ).join("");
+  const location = library.bookLocation(library.textToBookNumber(randomText));
 
-  hexagonInput.value = hexagon;
-  wallInput.value = String(wall);
-  shelfInput.value = String(shelf);
-  volumeInput.value = String(volume);
+  hexagonInput.value = toBase62(location.hexagon);
+  wallInput.value = String(location.wall);
+  shelfInput.value = String(location.shelfOnWall);
+  volumeInput.value = String(location.volume);
   lastHandledSignature = currentInputSignature();
 };
 
@@ -241,14 +237,13 @@ const runQuery = () => {
   try {
     const patternLength = Array.from(pattern).length;
 
-    if (patternLength > data.maxLength) {
+    if (patternLength > library.maxLength) {
       throw new RangeError(
-        `子串长度 ${patternLength} 超过图书馆最大长度 ${data.maxLength}`,
+        `子串长度 ${patternLength} 超过图书馆最大长度 ${library.maxLength}`,
       );
     }
 
-    const startLength = Math.max(patternLength, data.minLength);
-    const windowSize = Math.min(data.maxLength, startLength + 20);
+    const windowSize = Math.min(library.maxLength, patternLength + 20);
 
     queryIterator = library.booksContaining(pattern, {
       maxLength: windowSize,

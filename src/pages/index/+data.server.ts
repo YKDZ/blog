@@ -1,5 +1,5 @@
-import { blogs, publicBlogListItem } from "./blog/@slug/lib";
-import type { BlogListItem } from "./blog/@slug/types";
+import { blogs, publicBlogListItem } from "../blog/@slug/lib";
+import type { BlogListItem } from "../blog/@slug/types";
 
 export const data = async (): Promise<{
   blogs: BlogListItem[];

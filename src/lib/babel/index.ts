@@ -14,10 +14,14 @@ export {
   assertTextInCharset,
   assertValidCharset,
   charsetFingerprint,
-  charsetFromTexts,
+  STANDARD_UNICODE_RANGES,
+  standardCharset,
 } from "./charset";
 export {
+  articleBabelSummary,
   createLibrary,
+  standardLibrary,
+  type ArticleBabelSummary,
   type BabelLibrary,
   type BabelLibraryOptions,
   type BookItem,
