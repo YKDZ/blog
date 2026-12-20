@@ -39,8 +39,10 @@ const volumeInput = ref("0");
 
 const adjusterError = ref<string>();
 let activeVersion = 0;
-let ignoreNextInputChange = false;
-let lastIgnoredInputState: string | undefined;
+let lastHandledSignature: string | undefined;
+
+const currentInputSignature = () =>
+  `${hexagonInput.value}|${wallInput.value}|${shelfInput.value}|${volumeInput.value}|${queryInput.value}`;
 
 const randomizeStart = () => {
   const hexagon = randomBase62(8);
@@ -52,7 +54,7 @@ const randomizeStart = () => {
   wallInput.value = String(wall);
   shelfInput.value = String(shelf);
   volumeInput.value = String(volume);
-  lastIgnoredInputState = `${hexagon}|${wall}|${shelf}|${volume}|${queryInput.value}`;
+  lastHandledSignature = currentInputSignature();
 };
 
 const parseStartBookNumber = (): bigint => {
@@ -68,6 +70,7 @@ const parseStartBookNumber = (): bigint => {
 
 const startEnumeration = () => {
   const version = ++activeVersion;
+  lastHandledSignature = currentInputSignature();
   adjusterError.value = undefined;
   browseError.value = undefined;
   mode.value = "browse";
@@ -220,6 +223,7 @@ const loadQueryPage = async (append: boolean, version: number) => {
 
 const runQuery = () => {
   const version = ++activeVersion;
+  lastHandledSignature = currentInputSignature();
   const pattern = queryInput.value;
   adjusterError.value = undefined;
   browseError.value = undefined;
@@ -277,21 +281,22 @@ const loadMore = () => {
   void loadPage(last.bookNumber + 1n, true, activeVersion);
 };
 
+const onSubmitShelf = () => {
+  queryInput.value = "";
+  startEnumeration();
+};
+
+const onSubmitQuery = () => {
+  runQuery();
+};
+
 watchDebounced(
   [hexagonInput, wallInput, shelfInput, volumeInput, queryInput],
   (
     [hexagon, wall, shelf, volume, query],
     [oldHexagon, oldWall, oldShelf, oldVolume, oldQuery],
   ) => {
-    if (ignoreNextInputChange) {
-      ignoreNextInputChange = false;
-      if (
-        `${hexagon}|${wall}|${shelf}|${volume}|${query}` ===
-        lastIgnoredInputState
-      ) {
-        return;
-      }
-    }
+    if (currentInputSignature() === lastHandledSignature) return;
 
     const locationChanged =
       hexagon !== oldHexagon ||
@@ -445,7 +450,6 @@ const navigateFromHash = () => {
 
 onMounted(() => {
   randomizeStart();
-  ignoreNextInputChange = true;
   window.addEventListener("hashchange", navigateFromHash);
   navigateFromHash();
 });
@@ -477,46 +481,76 @@ onBeforeUnmount(() => {
     <article
       class="border border-(--page-border-soft) bg-(--page-surface) px-5 py-4 sm:px-6"
     >
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <label class="space-y-1 text-xs text-(--page-fg-muted)">
-          <span>房间（base62）</span>
-          <input
-            v-model="hexagonInput"
-            type="text"
-            class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
-          />
-        </label>
-        <label class="space-y-1 text-xs text-(--page-fg-muted)">
-          <span>墙（0–3）</span>
-          <input
-            v-model="wallInput"
-            type="number"
-            min="0"
-            max="3"
-            class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
-          />
-        </label>
-        <label class="space-y-1 text-xs text-(--page-fg-muted)">
-          <span>层（0–4）</span>
-          <input
-            v-model="shelfInput"
-            type="number"
-            min="0"
-            max="4"
-            class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
-          />
-        </label>
-        <label class="space-y-1 text-xs text-(--page-fg-muted)">
-          <span>卷（0–31）</span>
-          <input
-            v-model="volumeInput"
-            type="number"
-            min="0"
-            max="31"
-            class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
-          />
-        </label>
-      </div>
+      <form
+        toolname="browse_babel_shelf"
+        tooldescription="按巴别图书馆的房间号（base62）、墙（0-3）、层（0-4）和卷（0-31）坐标跳转到指定书架浏览书籍列表。"
+        toolautosubmit
+        @submit.prevent="onSubmitShelf"
+      >
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <label class="space-y-1 text-xs text-(--page-fg-muted)">
+            <span>房间（base62）</span>
+            <input
+              v-model="hexagonInput"
+              name="hexagon"
+              type="text"
+              required
+              toolparamdescription="base62 编码的六边形房间号（仅允许 0-9、A-Z、a-z，例如 0）。"
+              class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+            />
+          </label>
+          <label class="space-y-1 text-xs text-(--page-fg-muted)">
+            <span>墙（0–3）</span>
+            <input
+              v-model="wallInput"
+              name="wall"
+              type="number"
+              min="0"
+              max="3"
+              required
+              toolparamdescription="房间内的墙号，取值范围 0 到 3 的整数。"
+              class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+            />
+          </label>
+          <label class="space-y-1 text-xs text-(--page-fg-muted)">
+            <span>层（0–4）</span>
+            <input
+              v-model="shelfInput"
+              name="shelf"
+              type="number"
+              min="0"
+              max="4"
+              required
+              toolparamdescription="墙上的书架层号，取值范围 0 到 4 的整数。"
+              class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+            />
+          </label>
+          <label class="space-y-1 text-xs text-(--page-fg-muted)">
+            <span>卷（0–31）</span>
+            <input
+              v-model="volumeInput"
+              name="volume"
+              type="number"
+              min="0"
+              max="31"
+              required
+              toolparamdescription="书架上的卷号，取值范围 0 到 31 的整数。"
+              class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+            />
+          </label>
+        </div>
+        <div class="mt-4 flex items-center gap-3">
+          <button
+            type="submit"
+            class="border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover)"
+          >
+            去这里
+          </button>
+          <p v-if="adjusterError" class="text-xs text-red-600">
+            {{ adjusterError }}
+          </p>
+        </div>
+      </form>
       <div
         class="my-4 flex items-center gap-3 text-xs text-(--page-fg-muted)"
         aria-hidden="true"
@@ -525,27 +559,30 @@ onBeforeUnmount(() => {
         <span>或</span>
         <span class="h-px flex-1 bg-(--page-border-soft)"></span>
       </div>
-      <label class="block space-y-1 text-xs text-(--page-fg-muted)">
+      <form
+        toolname="search_babel_books"
+        tooldescription="在巴别图书馆中检索包含指定文本子串的馆藏书籍列表。"
+        toolautosubmit
+        class="flex items-center gap-3"
+        @submit.prevent="onSubmitQuery"
+      >
         <input
           v-model="queryInput"
+          name="query"
           type="text"
-          class="w-full border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
+          required
+          aria-label="要查询的书籍内容"
+          toolparamdescription="要在巴别图书馆书籍正文中查找的文本子串。"
+          class="min-w-0 flex-1 border border-(--page-border-soft) bg-(--page-bg) px-3 py-2 font-mono text-sm text-(--page-fg) outline-none focus:border-(--page-border)"
           placeholder="输入要查询的书籍内容"
         />
-      </label>
-      <div class="mt-4 flex items-center gap-3">
         <button
-          type="button"
-          class="border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover) disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="queryInput.trim().length > 0"
-          @click="startEnumeration"
+          type="submit"
+          class="shrink-0 border border-(--page-border-soft) bg-(--page-bg) px-4 py-2 text-sm transition-colors hover:border-(--page-border-hover)"
         >
-          去这里
+          检索
         </button>
-        <p v-if="adjusterError" class="text-xs text-red-600">
-          {{ adjusterError }}
-        </p>
-      </div>
+      </form>
     </article>
 
     <article class="space-y-4">
