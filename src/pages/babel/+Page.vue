@@ -2,16 +2,7 @@
 import { watchDebounced } from "@vueuse/core";
 import { useData } from "vike-vue/useData";
 import { navigate } from "vike/client/router";
-import {
-  computed,
-  markRaw,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  type Component,
-} from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import BlogArticleFooter from "@/components/BlogArticleFooter.vue";
 import BlogArticleHeader from "@/components/BlogArticleHeader.vue";
@@ -23,9 +14,11 @@ import {
   standardLibrary,
   type BookItem,
 } from "@/lib/babel/library";
+import { renderMarkdown } from "@/lib/markdownClient";
 import { bookMetadata, formatBlogDate, type PostCardItem } from "@/lib/post";
 import { bookTitle } from "@/lib/title";
 
+import BlogRenderer from "../blog/@slug/BlogRenderer.vue";
 import { headingIdFromText } from "../blog/@slug/plugins/headingId";
 import type { Data, KnownBabelBlog } from "./+data.server";
 
@@ -292,11 +285,7 @@ const currentBook = ref<BookItem>();
 const currentBookTitle = ref(EMPTY_BOOK_TITLE);
 const rawMarkdownHref = ref<string>();
 const readerHtml = ref("");
-const readerRendering = ref(false);
-const readerError = ref<string>();
-const readerComponent = shallowRef<Component>();
 let previousRawUrl: string | undefined;
-let readerVersion = 0;
 
 const currentTitleId = computed(() =>
   headingIdFromText(currentBookTitle.value),
@@ -339,7 +328,7 @@ const scrollToCurrentHash = () => {
   document.getElementById(id)?.scrollIntoView();
 };
 
-const showBook = async (book: BookItem) => {
+const showBook = (book: BookItem) => {
   if (
     currentBook.value?.bookNumber === book.bookNumber &&
     view.value === "read"
@@ -347,14 +336,12 @@ const showBook = async (book: BookItem) => {
     return;
   }
 
-  const version = ++readerVersion;
   currentBook.value = book;
   currentBookTitle.value = bookTitle(book.text) || EMPTY_BOOK_TITLE;
+  readerHtml.value = renderMarkdown(book.text, {
+    removeFirstHeading: true,
+  });
   view.value = "read";
-  if (!window.location.hash) window.scrollTo(0, 0);
-  readerHtml.value = "";
-  readerError.value = undefined;
-  readerRendering.value = true;
 
   revokePreviousRawUrl();
 
@@ -363,29 +350,10 @@ const showBook = async (book: BookItem) => {
   );
   rawMarkdownHref.value = previousRawUrl;
 
-  try {
-    const [{ default: BlogRenderer }, { renderMarkdown }] = await Promise.all([
-      import("../blog/@slug/BlogRenderer.vue"),
-      import("@/lib/markdownClient"),
-    ]);
-    const html = await renderMarkdown(book.text, {
-      removeFirstHeading: true,
-    });
-
-    if (version !== readerVersion) return;
-
-    readerComponent.value = markRaw(BlogRenderer);
-    readerHtml.value = html;
-  } catch (error) {
-    if (version !== readerVersion) return;
-
-    readerError.value = error instanceof Error ? error.message : String(error);
-  } finally {
-    if (version === readerVersion) {
-      readerRendering.value = false;
-      await nextTick();
-      scrollToCurrentHash();
-    }
+  if (window.location.hash) {
+    void nextTick(scrollToCurrentHash);
+  } else {
+    window.scrollTo(0, 0);
   }
 };
 
@@ -404,7 +372,7 @@ const openBook = (book: BookItem) => {
     history.pushState(null, "", `/babel/?book=${code}`);
   }
 
-  void showBook(book);
+  showBook(book);
 };
 
 const readBookCodeFromLocation = (): string | undefined => {
@@ -424,8 +392,6 @@ const readBookCodeFromLocation = (): string | undefined => {
 };
 
 const returnToBrowse = () => {
-  readerVersion += 1;
-  readerRendering.value = false;
   view.value = "browse";
 
   if (books.value.length === 0 && !loading.value) {
@@ -458,7 +424,7 @@ const navigateFromLocation = () => {
       return;
     }
 
-    void showBook({ bookNumber, text });
+    showBook({ bookNumber, text });
   } catch {
     if (window.location.search) {
       history.replaceState(null, "", "/babel/");
@@ -477,7 +443,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   activeVersion += 1;
-  readerVersion += 1;
   revokePreviousRawUrl();
   window.removeEventListener("popstate", navigateFromLocation);
   window.removeEventListener("babel:navigate", navigateFromLocation);
@@ -645,15 +610,7 @@ onBeforeUnmount(() => {
       :title-id="currentTitleId"
       :time-label="currentBookMeta"
     />
-    <p v-if="readerRendering" class="text-sm text-(--page-fg-muted)">
-      渲染中...
-    </p>
-    <p v-else-if="readerError" class="text-xs text-red-600">
-      {{ readerError }}
-    </p>
-    <component
-      :is="readerComponent"
-      v-else
+    <BlogRenderer
       :current-slug="'babel'"
       :current-title="currentBookTitle"
       :html="readerHtml"

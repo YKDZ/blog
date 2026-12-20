@@ -261,6 +261,15 @@
     color: var(--page-border-hover) !important;
   }
 
+  .prose :where(img.babel-misty-image) {
+    aspect-ratio: 16 / 9;
+    background: linear-gradient(135deg, #ded8d2 0%, #cbc4bc 52%, #b8b0a7 100%);
+    color: transparent;
+    display: block;
+    height: auto;
+    width: 100%;
+  }
+
   @media (max-width: 767px) {
     .prose {
       --prose-page-inline-padding: 1.25rem;

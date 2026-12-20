@@ -55,15 +55,10 @@ export const remarkRemoveFirstHeading: Plugin<[], Root> = () => {
   };
 };
 
-/**
- * 博客与巴别图书馆共用的 Markdown 渲染管线基础实现。
- * 服务端额外传入代码高亮插件，浏览器端不传以避免把 shiki 打进客户端。
- */
-export const renderMarkdownPipeline = async (
-  content: string,
-  options: MarkdownRenderOptions = {},
-  postSanitizePlugins: readonly Plugin<[], HastRoot>[] = [],
-): Promise<string> => {
+const createMarkdownProcessor = (
+  options: MarkdownRenderOptions,
+  postSanitizePlugins: readonly Plugin<[], HastRoot>[],
+) => {
   const remarkProcessor = unified().use(remarkParse).use(remarkGfm);
 
   if (options.removeFirstHeading) remarkProcessor.use(remarkRemoveFirstHeading);
@@ -79,11 +74,36 @@ export const renderMarkdownPipeline = async (
     rehypeProcessor.use(plugin);
   }
 
+  return rehypeProcessor.use(rehypeHeadingId).use(rehypeStringify);
+};
+
+/**
+ * 博客与巴别图书馆共用的 Markdown 渲染管线（异步，供服务端挂载 shiki 代码高亮）。
+ */
+export const renderMarkdownPipeline = async (
+  content: string,
+  options: MarkdownRenderOptions = {},
+  postSanitizePlugins: readonly Plugin<[], HastRoot>[] = [],
+): Promise<string> => {
   return String(
-    await rehypeProcessor
-      .use(rehypeHeadingId)
-      .use(rehypeStringify)
-      .process(normalizeMarkdownResourceUrls(content)),
+    await createMarkdownProcessor(options, postSanitizePlugins).process(
+      normalizeMarkdownResourceUrls(content),
+    ),
+  );
+};
+
+/**
+ * 浏览器端同步 Markdown 渲染管线，首帧直接产出 HTML，无异步等待闪烁。
+ */
+export const renderMarkdownPipelineSync = (
+  content: string,
+  options: MarkdownRenderOptions = {},
+  postSanitizePlugins: readonly Plugin<[], HastRoot>[] = [],
+): string => {
+  return String(
+    createMarkdownProcessor(options, postSanitizePlugins).processSync(
+      normalizeMarkdownResourceUrls(content),
+    ),
   );
 };
 
