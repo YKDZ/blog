@@ -7,6 +7,7 @@ import rehypeSanitize, {
 import rehypeStringify from "rehype-stringify";
 import remarkCjkFriendly from "remark-cjk-friendly/parseOnly";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified, type Plugin, type Processor } from "unified";
@@ -34,6 +35,14 @@ export const sanitizeSchema: SanitizeSchema = {
       ["target", "_blank"],
       ["rel", "noopener", "noreferrer"],
     ],
+    code: [
+      ...(defaultSchema.attributes?.["code"] ?? []).filter(
+        (entry) =>
+          !(Array.isArray(entry) && entry[0] === "className") &&
+          entry !== "className",
+      ),
+      ["className", /^language-./, "math-inline", "math-display"],
+    ],
     img: [
       ...(defaultSchema.attributes?.["img"] ?? []),
       "height",
@@ -59,7 +68,10 @@ const createMarkdownProcessor = (
   options: MarkdownRenderOptions,
   postSanitizePlugins: readonly Plugin<[], HastRoot>[],
 ) => {
-  const remarkProcessor = unified().use(remarkParse).use(remarkGfm);
+  const remarkProcessor = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkMath);
 
   if (options.removeFirstHeading) remarkProcessor.use(remarkRemoveFirstHeading);
   options.applyPlugin?.(remarkProcessor);
@@ -68,13 +80,14 @@ const createMarkdownProcessor = (
     .use(remarkCjkFriendly)
     .use(remarkRehype)
     .use(rehypeLinkTarget)
-    .use(rehypeSanitize, sanitizeSchema);
+    .use(rehypeSanitize, sanitizeSchema)
+    .use(rehypeHeadingId);
 
   for (const plugin of postSanitizePlugins) {
     rehypeProcessor.use(plugin);
   }
 
-  return rehypeProcessor.use(rehypeHeadingId).use(rehypeStringify);
+  return rehypeProcessor.use(rehypeStringify);
 };
 
 /**

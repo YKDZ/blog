@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// oxlint-disable-next-line import/no-unassigned-import
+import "katex/dist/katex.min.css";
+
 const props = defineProps<{
   html: string;
 }>();

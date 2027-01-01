@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { renderMarkdown } from "../lib/markdown";
 import type { BlogFile } from "../pages/blog/@slug/lib";
 import {
   absolutizeHtmlUrls,
@@ -75,6 +76,45 @@ test("生成适合 feed reader 的 Atom 正文 HTML", () => {
       '<img src="https://ykdz.me/favicon.svg" alt="favicon" width="128" height="128">',
     ].join(""),
   );
+});
+
+test("Atom 正文清理 KaTeX 视觉节点并保留语义 MathML", async () => {
+  const rendered = await renderMarkdown("行内 $x^2$\n\n$$\n\\frac{a}{b}\n$$");
+  const cleaned = atomContentHtml(rendered, "https://ykdz.me/blog/current/");
+
+  expect(cleaned).not.toContain("katex-html");
+  expect(cleaned).not.toContain("katex-display");
+  expect(cleaned).not.toContain("katex-mathml");
+  expect(cleaned).toContain(
+    '<math xmlns="http://www.w3.org/1998/Math/MathML">',
+  );
+  expect(cleaned).toContain(
+    '<math xmlns="http://www.w3.org/1998/Math/MathML" display="block">',
+  );
+  expect(cleaned).toContain('<annotation encoding="application/x-tex">');
+  expect(cleaned).toContain("<mfrac>");
+});
+
+test("含数学公式的文章可生成合法 Atom feed 与完整 KaTeX 预览", async () => {
+  const mathBlog = {
+    filePath: "/workspaces/blog/public/blogs/1-math/index.md",
+    publicPath: "/blogs/1-math/index.md",
+    time: Date.UTC(2026, 5, 1),
+    slug: "math",
+    title: "数学测试",
+    content: "# 数学测试\n\n行内 $E = mc^2$\n\n$$\n\\sqrt{a^2 + b^2}\n$$",
+  } satisfies BlogFile;
+
+  const [feed] = await atomFeedDocuments([mathBlog]);
+  expect(feed?.xml).toContain("&lt;math ");
+  expect(feed?.xml).not.toContain("katex-html");
+  expect(() => validateAtomXml(feed?.xml ?? "")).not.toThrow();
+
+  const [preview] = await blogPreviewDocuments([mathBlog]);
+  const parsed = JSON.parse(preview?.json ?? "") as { html: string };
+  expect(parsed.html).toContain('class="katex-display"');
+  expect(parsed.html).toContain('class="katex-html"');
+  expect(parsed.html).toContain("<svg ");
 });
 
 test("拒绝语法错误的 Atom XML", () => {

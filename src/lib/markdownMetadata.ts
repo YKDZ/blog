@@ -1,5 +1,6 @@
 import type { Root } from "mdast";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
@@ -19,7 +20,7 @@ export type MarkdownMetadataWithFallback = {
 };
 
 const markdownAst = (content: string): Root => {
-  const processor = unified().use(remarkParse).use(remarkGfm);
+  const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
   return processor.parse(normalizeMarkdownResourceUrls(content)) as Root;
 };

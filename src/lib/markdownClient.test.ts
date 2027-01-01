@@ -18,6 +18,16 @@ test("客户端渲染器不做代码高亮", () => {
   expect(html).not.toContain("shiki");
 });
 
+test("客户端渲染器保留数学语法标记且不运行 KaTeX", () => {
+  const html = renderMarkdown("行内 $x^2$\n\n$$\ny^2\n$$");
+
+  expect(html).toContain('<code class="language-math math-inline">x^2</code>');
+  expect(html).toContain(
+    '<pre><code class="language-math math-display">y^2</code></pre>',
+  );
+  expect(html).not.toContain('class="katex"');
+});
+
 test("客户端渲染器将合法图片引用替换为无文字提示的响应式迷雾 SVG 占位图", () => {
   const html = renderMarkdown(
     '![雾中风景](./landscape.png "山雾")\n\n![](https://example.com/pic.jpg)',

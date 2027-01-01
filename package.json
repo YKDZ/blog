@@ -21,10 +21,13 @@
   },
   "dependencies": {
     "@vueuse/core": "catalog:",
+    "katex": "catalog:",
+    "rehype-katex": "catalog:",
     "rehype-sanitize": "catalog:",
     "rehype-stringify": "catalog:",
     "remark-cjk-friendly": "catalog:",
     "remark-gfm": "catalog:",
+    "remark-math": "catalog:",
     "remark-parse": "catalog:",
     "remark-rehype": "catalog:",
     "shiki": "catalog:",

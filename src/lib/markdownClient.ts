@@ -111,7 +111,7 @@ const rehypeBabelMistyImages: Plugin<[], HastRoot> = () => {
 
 /**
  * 浏览器端同步 Markdown 渲染：与博客共用同一套管线，将图片替换为确定性迷雾占位图，
- * 且不做代码高亮以避免把 shiki 及其语言集打进客户端。
+ * 且不做代码高亮与 KaTeX 渲染以避免把 shiki 与 katex 打进客户端。
  */
 export const renderMarkdown = (
   content: string,

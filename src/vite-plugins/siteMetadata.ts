@@ -190,6 +190,43 @@ const atomContentTagProperties = new Map([
   ["a", new Set(["href"])],
   ["img", new Set(["alt", "height", "sizes", "src", "srcSet", "width"])],
 ]);
+const atomContentMathProperties = new Set([
+  "accent",
+  "accentunder",
+  "columnalign",
+  "columnlines",
+  "columnspacing",
+  "depth",
+  "display",
+  "displaystyle",
+  "encoding",
+  "fence",
+  "height",
+  "href",
+  "largeop",
+  "linebreak",
+  "linethickness",
+  "lspace",
+  "mathbackground",
+  "mathcolor",
+  "mathsize",
+  "mathvariant",
+  "maxsize",
+  "minsize",
+  "movablelimits",
+  "notation",
+  "rowlines",
+  "rowspacing",
+  "rspace",
+  "scriptlevel",
+  "separator",
+  "stretchy",
+  "valign",
+  "voffset",
+  "width",
+  "xmlns",
+]);
+const katexWrapperClasses = new Set(["katex-display", "katex", "katex-mathml"]);
 
 export const absolutizeHtmlUrls = (html: string, baseUrl: string) => {
   const tree = htmlProcessor.parse(html) as HastRoot;
@@ -213,6 +250,17 @@ export const absolutizeHtmlUrls = (html: string, baseUrl: string) => {
   return htmlStringifier.stringify(tree);
 };
 
+const elementClassNames = (node: Element): string[] => {
+  const value: unknown = node.properties["className"];
+
+  if (typeof value === "string") return value.split(/\s+/);
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+
+  return [];
+};
+
 const isHeadingAnchor = (node: Element) => {
   return node.tagName === "a" && "dataHeadingAnchor" in node.properties;
 };
@@ -221,19 +269,41 @@ const isHiddenElement = (node: Element) => {
   return "hidden" in node.properties;
 };
 
-const isAllowedAtomContentProperty = (tagName: string, property: string) => {
+const isKatexVisualElement = (node: Element) => {
+  return (
+    node.tagName === "span" && elementClassNames(node).includes("katex-html")
+  );
+};
+
+const isKatexWrapperElement = (node: Element) => {
+  return (
+    node.tagName === "span" &&
+    elementClassNames(node).some((name) => katexWrapperClasses.has(name))
+  );
+};
+
+const isAllowedAtomContentProperty = (
+  tagName: string,
+  property: string,
+  inMathMl: boolean,
+) => {
   return (
     atomContentGlobalProperties.has(property) ||
+    (inMathMl && atomContentMathProperties.has(property)) ||
     (atomContentTagProperties.get(tagName)?.has(property) ?? false)
   );
 };
 
-const cleanAtomContentProperties = (node: Element, baseUrl: string) => {
+const cleanAtomContentProperties = (
+  node: Element,
+  baseUrl: string,
+  inMathMl: boolean,
+) => {
   const tagName = node.tagName.toLowerCase();
   const properties: Element["properties"] = {};
 
   for (const [property, value] of Object.entries(node.properties)) {
-    if (!isAllowedAtomContentProperty(tagName, property)) continue;
+    if (!isAllowedAtomContentProperty(tagName, property, inMathMl)) continue;
 
     if (property === "href" && typeof value === "string") {
       properties[property] = absolutizeUrl(value, baseUrl);
@@ -257,32 +327,43 @@ const cleanAtomContentProperties = (node: Element, baseUrl: string) => {
   node.properties = properties;
 };
 
-const cleanAtomContentChildren = <T extends ElementContent | RootContent>(
-  children: T[],
+const cleanAtomContentNode = (
+  node: ElementContent,
   baseUrl: string,
-): T[] => {
-  const nextChildren: T[] = [];
+  inMathMl: boolean,
+): ElementContent[] => {
+  if (node.type !== "element") return [node];
 
-  for (const child of children) {
-    if (child.type !== "element") {
-      nextChildren.push(child);
-      continue;
-    }
-
-    if (isHeadingAnchor(child) || isHiddenElement(child)) continue;
-
-    cleanAtomContentProperties(child, baseUrl);
-    child.children = cleanAtomContentChildren(child.children, baseUrl);
-
-    nextChildren.push(child);
+  if (
+    isHeadingAnchor(node) ||
+    isHiddenElement(node) ||
+    isKatexVisualElement(node)
+  ) {
+    return [];
   }
 
-  return nextChildren;
+  if (isKatexWrapperElement(node)) {
+    return node.children.flatMap((child) =>
+      cleanAtomContentNode(child, baseUrl, inMathMl),
+    );
+  }
+
+  const nextInMathMl = inMathMl || node.tagName.toLowerCase() === "math";
+  cleanAtomContentProperties(node, baseUrl, nextInMathMl);
+  node.children = node.children.flatMap((child) =>
+    cleanAtomContentNode(child, baseUrl, nextInMathMl),
+  );
+
+  return [node];
 };
 
 export const atomContentHtml = (html: string, baseUrl: string) => {
   const tree = htmlProcessor.parse(html) as HastRoot;
-  tree.children = cleanAtomContentChildren(tree.children, baseUrl);
+  tree.children = tree.children.flatMap<RootContent>((child) =>
+    child.type === "doctype"
+      ? [child]
+      : cleanAtomContentNode(child, baseUrl, false),
+  );
 
   return htmlStringifier.stringify(tree);
 };

@@ -342,3 +342,20 @@
     font-weight: 400;
   }
 }
+
+.blog-prose .katex-display {
+  margin-block: 1.5em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+}
+
+.blog-prose .katex .cjk_fallback {
+  font-family: var(--font-reading);
+}
+
+@media print {
+  .blog-prose .katex-display {
+    overflow: visible;
+  }
+}
